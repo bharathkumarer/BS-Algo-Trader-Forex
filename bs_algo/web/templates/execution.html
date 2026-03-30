@@ -1,0 +1,779 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Execution Settings - BS Algo Trader</title>
+    <style>
+        :root {
+            --bg-primary: #F4F5FA;
+            --bg-secondary: #F4F5FA;
+            --bg-tertiary: #EEF0F6;
+            --bg-sidebar: #FFFFFF;
+            --bg-card: #FFFFFF;
+            --bg-hover: #EEF0F6;
+            --bg-active: rgba(0,120,180,0.10);
+            --text-primary: #1A1D2E;
+            --text-secondary: #8B90A8;
+            --text-muted: #8B90A8;
+            --border-color: #D8DCE8;
+            --accent: #6B4FE0;
+            --accent-light: rgba(107,79,224,0.10);
+            --green: #00874E;
+            --green-bg: rgba(0,135,78,0.10);
+            --red: #C4305A;
+            --red-bg: rgba(196,48,90,0.10);
+            --yellow: #9A6800;
+            --yellow-bg: rgba(154,104,0,0.10);
+            --cyan: #0078B4;
+            --shadow-sm: 0 1px 3px rgba(26,29,46,0.06);
+            --shadow-md: 0 4px 12px rgba(26,29,46,0.10);
+            --radius: 8px;
+            --radius-sm: 4px;
+            --sidebar-width: 220px;
+        }
+
+        [data-theme="dark"] {
+            --bg-primary: #0A0E1A;
+            --bg-secondary: #0A0E1A;
+            --bg-tertiary: #181E35;
+            --bg-sidebar: #12172B;
+            --bg-card: #12172B;
+            --bg-hover: #181E35;
+            --bg-active: rgba(0,212,255,0.12);
+            --text-primary: #E4E7F1;
+            --text-secondary: #5A6080;
+            --text-muted: #5A6080;
+            --border-color: #232940;
+            --accent: #7C5CFC;
+            --accent-light: rgba(124,92,252,0.12);
+            --green: #00E89D;
+            --green-bg: rgba(0,232,157,0.12);
+            --red: #FF5C8A;
+            --red-bg: rgba(255,92,138,0.12);
+            --yellow: #FFAA2E;
+            --yellow-bg: rgba(255,170,46,0.12);
+            --cyan: #00D4FF;
+            --shadow-sm: 0 1px 3px rgba(0,0,0,0.3);
+            --shadow-md: 0 4px 12px rgba(0,0,0,0.4);
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: var(--bg-secondary);
+            color: var(--text-primary);
+            display: flex;
+            min-height: 100vh;
+        }
+
+        .sidebar {
+            width: var(--sidebar-width);
+            background: var(--bg-sidebar);
+            border-right: 1px solid var(--border-color);
+            display: flex;
+            flex-direction: column;
+            position: fixed;
+            top: 0; left: 0; bottom: 0;
+            z-index: 100;
+        }
+
+        .sidebar-logo {
+            padding: 20px 16px;
+            font-weight: 700;
+            font-size: 16px;
+            color: var(--accent);
+            border-bottom: 1px solid var(--border-color);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .sidebar-logo .dot { width: 8px; height: 8px; background: var(--green); border-radius: 50%; }
+        .sidebar-nav { flex: 1; padding: 8px 0; }
+
+        .nav-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 10px 16px;
+            color: var(--text-secondary);
+            text-decoration: none;
+            font-size: 13px;
+            border-left: 3px solid transparent;
+            transition: all 0.15s;
+        }
+
+        .nav-item:hover { background: var(--bg-hover); color: var(--text-primary); }
+
+        .nav-item.active {
+            background: var(--bg-active);
+            color: var(--accent);
+            border-left-color: var(--accent);
+            font-weight: 600;
+        }
+
+        .nav-item .icon { width: 18px; text-align: center; font-size: 14px; }
+
+        .sidebar-footer {
+            padding: 12px 16px;
+            border-top: 1px solid var(--border-color);
+        }
+
+        .sidebar-status {
+            font-size: 11px;
+            color: var(--text-muted);
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            margin-bottom: 8px;
+        }
+
+        .status-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--text-muted); }
+        .status-dot.connected { background: var(--green); }
+        .status-dot.disconnected { background: var(--red); }
+
+        .theme-toggle {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-size: 12px;
+            color: var(--text-muted);
+            cursor: pointer;
+            padding: 6px 0;
+        }
+
+        .theme-toggle-switch {
+            width: 36px; height: 20px;
+            background: var(--border-color);
+            border-radius: 10px;
+            position: relative;
+            transition: background 0.2s;
+        }
+
+        .theme-toggle-switch::after {
+            content: '';
+            width: 16px; height: 16px;
+            background: white;
+            border-radius: 50%;
+            position: absolute;
+            top: 2px; left: 2px;
+            transition: transform 0.2s;
+        }
+
+        [data-theme="dark"] .theme-toggle-switch { background: var(--accent); }
+        [data-theme="dark"] .theme-toggle-switch::after { transform: translateX(16px); }
+
+        .mode-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 4px 10px;
+            border-radius: 12px;
+            font-size: 11px;
+            font-weight: 600;
+            margin-bottom: 8px;
+        }
+        .mode-badge.paper {
+            background: var(--yellow-bg, #fffbeb);
+            color: var(--yellow, #d97706);
+            border: 1px solid var(--yellow, #d97706);
+        }
+        .mode-badge.live {
+            background: var(--green-bg, #ecfdf5);
+            color: var(--green, #0d9f6e);
+            border: 1px solid var(--green, #0d9f6e);
+        }
+        .mode-badge .mode-dot {
+            width: 6px; height: 6px;
+            border-radius: 50%;
+            background: currentColor;
+        }
+
+        .main {
+            margin-left: var(--sidebar-width);
+            flex: 1;
+            padding: 24px;
+            min-height: 100vh;
+            max-width: 900px;
+        }
+
+        .page-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+
+        .page-header h1 { font-size: 22px; font-weight: 700; }
+        .page-header-actions { display: flex; gap: 8px; }
+
+        .btn {
+            padding: 8px 16px;
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-sm);
+            background: var(--bg-card);
+            color: var(--text-primary);
+            font-size: 13px;
+            cursor: pointer;
+            transition: all 0.15s;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .btn:hover { background: var(--bg-hover); }
+        .btn-primary { background: var(--accent); color: white; border-color: var(--accent); }
+        .btn-primary:hover { opacity: 0.9; }
+
+        /* Settings sections */
+        .settings-section {
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius);
+            box-shadow: var(--shadow-sm);
+            margin-bottom: 16px;
+            overflow: hidden;
+        }
+
+        .section-header {
+            padding: 14px 16px;
+            font-weight: 600;
+            font-size: 14px;
+            color: var(--text-primary);
+            background: var(--bg-tertiary);
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .section-body {
+            padding: 16px;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 14px;
+        }
+
+        .form-group {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        .form-group.full-width { grid-column: 1 / -1; }
+
+        .form-group label {
+            font-size: 12px;
+            font-weight: 500;
+            color: var(--text-secondary);
+        }
+
+        .form-group input,
+        .form-group select {
+            padding: 8px 10px;
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-sm);
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            font-size: 13px;
+            outline: none;
+            transition: border-color 0.15s;
+        }
+
+        .form-group input:focus,
+        .form-group select:focus {
+            border-color: var(--accent);
+            box-shadow: 0 0 0 2px var(--accent-light);
+        }
+
+        .form-group input[type="number"] { width: 100%; }
+
+        .form-group .hint {
+            font-size: 11px;
+            color: var(--text-muted);
+        }
+
+        .checkbox-group {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 4px 0;
+        }
+
+        .checkbox-group input[type="checkbox"] {
+            width: 16px; height: 16px;
+            accent-color: var(--accent);
+        }
+
+        .checkbox-group label {
+            font-size: 13px;
+            color: var(--text-primary);
+            cursor: pointer;
+        }
+
+        /* Big toggle for auto/manual */
+        .exec-toggle-card {
+            background: var(--bg-card);
+            border: 2px solid var(--border-color);
+            border-radius: var(--radius);
+            padding: 24px;
+            margin-bottom: 16px;
+            text-align: center;
+            box-shadow: var(--shadow-sm);
+        }
+
+        .exec-toggle-card.auto-on {
+            border-color: var(--green);
+        }
+
+        .exec-toggle-card.manual-on {
+            border-color: var(--yellow);
+        }
+
+        .exec-toggle-label {
+            font-size: 13px;
+            color: var(--text-secondary);
+            margin-bottom: 12px;
+        }
+
+        .exec-toggle-status {
+            font-size: 20px;
+            font-weight: 700;
+            margin-bottom: 16px;
+        }
+
+        .exec-toggle-status.auto { color: var(--green); }
+        .exec-toggle-status.manual { color: var(--yellow); }
+
+        .toggle-switch {
+            position: relative;
+            display: inline-block;
+            width: 60px;
+            height: 32px;
+            cursor: pointer;
+        }
+
+        .toggle-switch input { opacity: 0; width: 0; height: 0; }
+
+        .toggle-slider {
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: var(--yellow);
+            border-radius: 32px;
+            transition: background 0.3s;
+        }
+
+        .toggle-slider::after {
+            content: '';
+            position: absolute;
+            width: 26px; height: 26px;
+            background: white;
+            border-radius: 50%;
+            top: 3px; left: 3px;
+            transition: transform 0.3s;
+        }
+
+        .toggle-switch input:checked + .toggle-slider { background: var(--green); }
+        .toggle-switch input:checked + .toggle-slider::after { transform: translateX(28px); }
+
+        .exec-toggle-desc {
+            font-size: 12px;
+            color: var(--text-muted);
+            margin-top: 12px;
+            max-width: 500px;
+            margin-left: auto;
+            margin-right: auto;
+            line-height: 1.5;
+        }
+
+        /* Info card */
+        .info-card {
+            background: var(--accent-light);
+            border: 1px solid var(--accent);
+            border-radius: var(--radius);
+            padding: 14px 16px;
+            margin-bottom: 16px;
+            font-size: 13px;
+            color: var(--text-primary);
+            line-height: 1.6;
+        }
+
+        .info-card strong { color: var(--accent); }
+
+        /* Toast notification */
+        .toast {
+            position: fixed;
+            bottom: 24px;
+            right: 24px;
+            padding: 12px 20px;
+            background: var(--green);
+            color: white;
+            border-radius: var(--radius);
+            font-size: 13px;
+            font-weight: 500;
+            box-shadow: var(--shadow-md);
+            transform: translateY(80px);
+            opacity: 0;
+            transition: all 0.3s;
+            z-index: 1000;
+        }
+
+        .toast.show { transform: translateY(0); opacity: 1; }
+        .toast.error { background: var(--red); }
+    </style>
+</head>
+<body>
+    <!-- Sidebar -->
+    <nav class="sidebar">
+        <div class="sidebar-logo">
+            <span class="dot"></span> BS Algo Trader
+        </div>
+        <div class="sidebar-nav">
+            <a href="/" class="nav-item"><span class="icon">&#9707;</span> Dashboard</a>
+            <a href="/orders" class="nav-item"><span class="icon">&#9783;</span> Order History</a>
+            <a href="/execution" class="nav-item active"><span class="icon">&#9889;</span> Execution</a>
+            <a href="/settings" class="nav-item"><span class="icon">&#9881;</span> Indicator Settings</a>
+            <a href="/accounts" class="nav-item"><span class="icon">&#9656;</span> Accounts</a>
+            <a href="/indices" class="nav-item"><span class="icon">&#9638;</span> Index Manager</a>
+            <a href="/performance" class="nav-item"><span class="icon">&#9670;</span> Performance</a>
+        </div>
+        <div class="sidebar-footer">
+            <!-- Mode toggle on dashboard only -->
+            <div class="sidebar-status">
+                <span class="status-dot" id="brokerStatus"></span>
+                <span id="brokerStatusText">AngelOne: Not Connected</span>
+            </div>
+            <div class="theme-toggle" onclick="toggleTheme()">
+                <span id="themeLabel">Light Mode</span>
+                <div class="theme-toggle-switch"></div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Content -->
+    <main class="main">
+        <div class="page-header">
+            <h1>Execution Settings</h1>
+            <div class="page-header-actions">
+                <button class="btn btn-primary" onclick="saveSettings()">Save Settings</button>
+            </div>
+        </div>
+
+        <!-- Auto vs Manual Toggle -->
+        <div class="exec-toggle-card" id="execToggleCard">
+            <div class="exec-toggle-label">Execution Mode</div>
+            <div class="exec-toggle-status" id="execStatusText">MANUAL</div>
+            <label class="toggle-switch">
+                <input type="checkbox" id="auto_execute" onchange="updateToggleUI()">
+                <span class="toggle-slider"></span>
+            </label>
+            <div class="exec-toggle-desc" id="execDesc">
+                Signals will appear in the pending list. You must manually confirm or skip each trade.
+            </div>
+        </div>
+
+        <!-- Info Card -->
+        <div class="info-card">
+            <strong>Manual mode:</strong> Every signal waits for your confirmation on the Dashboard before placing an order. Best when you want full control.<br>
+            <strong>Automatic mode:</strong> Signals execute immediately without confirmation. Best for hands-free operation when you trust your indicator settings.
+        </div>
+
+        <!-- Risk Management -->
+        <div class="settings-section">
+            <div class="section-header">Risk Management</div>
+            <div class="section-body">
+                <div class="form-group">
+                    <label>Max Daily Loss (&#8377;)</label>
+                    <input type="number" id="max_daily_loss" value="10000" step="500" min="0">
+                    <span class="hint">Stop all trading after this loss amount is hit for the day</span>
+                </div>
+                <div class="form-group">
+                    <label>Max Loss Per Trade (&#8377;)</label>
+                    <input type="number" id="max_loss_per_trade" value="5000" step="500" min="0">
+                    <span class="hint">Reject any trade where SL risk exceeds this amount. 0 = no limit.</span>
+                </div>
+                <div class="form-group">
+                    <label>Max Simultaneous Positions</label>
+                    <input type="number" id="max_positions" value="3" min="1" max="10">
+                    <span class="hint">Maximum open positions at any time</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Order Settings -->
+        <div class="settings-section">
+            <div class="section-header">Order Settings</div>
+            <div class="section-body">
+                <div class="form-group">
+                    <label>Default Lots</label>
+                    <input type="number" id="default_lots" value="1" min="1" max="100">
+                    <span class="hint">Number of lots per trade</span>
+                </div>
+                <div class="form-group">
+                    <label>Paper Trading Balance (&#8377;)</label>
+                    <input type="number" id="paper_balance" value="1000000" step="100000" min="100000">
+                    <span class="hint">Virtual balance for paper trading mode</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Exit Rules -->
+        <div class="settings-section">
+            <div class="section-header">Exit Rules</div>
+            <div class="section-body">
+                <div class="form-group full-width checkbox-group">
+                    <input type="checkbox" id="auto_exit_at_close">
+                    <label for="auto_exit_at_close">Auto-Exit All Positions at Market Close (3:29 PM)</label>
+                </div>
+                <div class="form-group full-width">
+                    <span class="hint">If OFF, positions carry forward overnight. Recommended OFF for positional/investment mode.</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Scheduling -->
+        <div class="settings-section">
+            <div class="section-header">Scheduling</div>
+            <div class="section-body">
+                <div class="form-group full-width" style="display:flex; align-items:center; justify-content:space-between;">
+                    <div>
+                        <label>Auto-Start (9:10 AM Weekdays)</label>
+                        <span class="hint" id="auto_start_status">Checking status...</span>
+                    </div>
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="auto_start" onchange="toggleAutoStart(this.checked)">
+                        <span class="toggle-slider"></span>
+                    </label>
+                </div>
+                <div class="form-group full-width" style="display:flex; align-items:center; justify-content:space-between;">
+                    <div>
+                        <label>Auto-Stop (3:35 PM)</label>
+                        <span class="hint">Only applies when auto-started via scheduler</span>
+                    </div>
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="auto_stop" onchange="toggleAutoStop(this.checked)">
+                        <span class="toggle-slider"></span>
+                    </label>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Toast -->
+    <div class="toast" id="toast"></div>
+
+    <script>
+        // Theme
+        function toggleTheme() {
+            const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+            document.documentElement.setAttribute('data-theme', isDark ? 'light' : 'dark');
+            document.getElementById('themeLabel').textContent = isDark ? 'Light Mode' : 'Dark Mode';
+            localStorage.setItem('theme', isDark ? 'light' : 'dark');
+        }
+
+        (function initTheme() {
+            const saved = localStorage.getItem('theme') || 'light';
+            document.documentElement.setAttribute('data-theme', saved);
+            document.getElementById('themeLabel').textContent = saved === 'dark' ? 'Dark Mode' : 'Light Mode';
+        })();
+
+        // Mode badge
+        var currentMode = 'paper';
+
+        async function switchMode() {
+            const goLive = currentMode === 'paper';
+            if (goLive && !confirm('Switch to LIVE trading? Real orders will be placed with real money. Are you sure?')) return;
+            if (!goLive && !confirm('Switch to PAPER trading?')) return;
+            const endpoint = goLive ? '/api/mode/live' : '/api/mode/paper';
+            try {
+                const res = await fetch(endpoint, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ confirmation: true })
+                });
+                const data = await res.json();
+                if (data.ok) {
+                    updateModeBadge(data.mode === 'paper');
+                    showToast('Switched to ' + (data.mode === 'paper' ? 'PAPER' : 'LIVE') + ' mode');
+                } else {
+                    showToast(data.detail || 'Mode switch failed', true);
+                }
+            } catch (err) { showToast('Failed to switch mode', true); }
+        }
+
+        function updateModeBadge(isPaper) {
+            currentMode = isPaper ? 'paper' : 'live';
+            const badge = document.getElementById('modeBadge');
+            const text = document.getElementById('modeText');
+            badge.className = 'mode-badge ' + (isPaper ? 'paper' : 'live');
+            text.textContent = isPaper ? 'PAPER TRADE' : 'LIVE TRADE';
+        }
+
+        // Toast
+        function showToast(msg, isError) {
+            const toast = document.getElementById('toast');
+            toast.textContent = msg;
+            toast.className = 'toast show' + (isError ? ' error' : '');
+            setTimeout(() => toast.className = 'toast', 3000);
+        }
+
+        // Toggle UI
+        function updateToggleUI() {
+            const isAuto = document.getElementById('auto_execute').checked;
+            const card = document.getElementById('execToggleCard');
+            const status = document.getElementById('execStatusText');
+            const desc = document.getElementById('execDesc');
+
+            card.className = 'exec-toggle-card ' + (isAuto ? 'auto-on' : 'manual-on');
+            status.className = 'exec-toggle-status ' + (isAuto ? 'auto' : 'manual');
+            status.textContent = isAuto ? 'AUTOMATIC' : 'MANUAL';
+            desc.textContent = isAuto
+                ? 'Signals will execute immediately without confirmation. Make sure your indicator settings and risk limits are properly configured.'
+                : 'Signals will appear in the pending list. You must manually confirm or skip each trade.';
+        }
+
+        // Setting field mappings (matching the API keys)
+        const SETTING_FIELDS = {
+            auto_execute:       { key: 'auto_execute',        type: 'checkbox' },
+            max_daily_loss:     { key: 'max_daily_loss',      type: 'number' },
+            max_loss_per_trade: { key: 'max_loss_per_trade',  type: 'number' },
+            max_positions:      { key: 'max_open_positions',  type: 'number' },
+            default_lots:       { key: 'default_lots',        type: 'number' },
+            paper_balance:      { key: 'paper_balance',       type: 'number' },
+            auto_exit_at_close: { key: 'auto_exit_at_close',  type: 'checkbox' }
+        };
+
+        function collectSettings() {
+            const settings = {};
+            for (const [id, field] of Object.entries(SETTING_FIELDS)) {
+                const el = document.getElementById(id);
+                if (!el) continue;
+                if (field.type === 'checkbox') {
+                    settings[field.key] = el.checked;
+                } else if (field.type === 'number') {
+                    settings[field.key] = parseFloat(el.value);
+                } else {
+                    settings[field.key] = el.value;
+                }
+            }
+            return settings;
+        }
+
+        function populateSettings(data) {
+            for (const [id, field] of Object.entries(SETTING_FIELDS)) {
+                const el = document.getElementById(id);
+                if (!el || data[field.key] === undefined) continue;
+                if (field.type === 'checkbox') {
+                    el.checked = data[field.key];
+                } else {
+                    el.value = data[field.key];
+                }
+            }
+            updateToggleUI();
+        }
+
+        // Fetch settings
+        async function fetchSettings() {
+            try {
+                const res = await fetch('/api/settings');
+                if (!res.ok) throw new Error('Failed');
+                const data = await res.json();
+                if (data.settings) populateSettings(data.settings);
+            } catch (err) {
+                showToast('Failed to load settings', true);
+            }
+        }
+
+        // Save settings
+        async function saveSettings() {
+            try {
+                const res = await fetch('/api/settings', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(collectSettings())
+                });
+                if (!res.ok) throw new Error('Failed');
+                showToast('Execution settings saved');
+            } catch (err) {
+                showToast('Failed to save settings', true);
+            }
+        }
+
+        // Broker status via WebSocket
+        var ws;
+        function connectWS() {
+            var protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+            ws = new WebSocket(protocol + '//' + location.host + '/ws');
+            ws.onmessage = function(event) {
+                var msg = JSON.parse(event.data);
+                if (msg.type === 'update') {
+                    var dot = document.getElementById('brokerStatus');
+                    var text = document.getElementById('brokerStatusText');
+                    if (dot && text) {
+                        dot.className = 'status-dot ' + (msg.connected ? 'connected' : 'disconnected');
+                        text.textContent = 'AngelOne: ' + (msg.connected ? 'Connected' : 'Not Connected');
+                    }
+                    if (msg.is_paper !== undefined) updateModeBadge(msg.is_paper);
+                }
+            };
+            ws.onclose = function() { setTimeout(connectWS, 3000); };
+        }
+
+        // ── Scheduling ──────────────────────
+        async function fetchSchedulingStatus() {
+            try {
+                const res = await fetch('/api/scheduling/status');
+                const data = await res.json();
+                document.getElementById('auto_start').checked = data.auto_start_enabled;
+                document.getElementById('auto_stop').checked = data.auto_stop;
+                document.getElementById('auto_start_status').textContent =
+                    data.auto_start_enabled ? 'Scheduled for 9:10 AM weekdays' : 'Not scheduled';
+            } catch (e) {
+                console.error('Failed to fetch scheduling status', e);
+            }
+        }
+
+        async function toggleAutoStart(enable) {
+            const statusEl = document.getElementById('auto_start_status');
+            statusEl.textContent = enable ? 'Enabling...' : 'Disabling...';
+            try {
+                const res = await fetch('/api/scheduling/auto-start', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({enable})
+                });
+                const data = await res.json();
+                if (data.success) {
+                    statusEl.textContent = enable ? 'Scheduled for 9:10 AM weekdays' : 'Not scheduled';
+                    showToast(enable ? 'Auto-start enabled' : 'Auto-start disabled');
+                } else {
+                    statusEl.textContent = 'Error: ' + (data.error || 'Unknown');
+                    document.getElementById('auto_start').checked = !enable;
+                    showToast('Failed: ' + (data.error || 'Unknown error'), true);
+                }
+            } catch (e) {
+                statusEl.textContent = 'Error: ' + e.message;
+                document.getElementById('auto_start').checked = !enable;
+                showToast('Failed to toggle auto-start', true);
+            }
+        }
+
+        async function toggleAutoStop(enable) {
+            try {
+                await fetch('/api/scheduling/auto-stop', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({enable})
+                });
+                showToast(enable ? 'Auto-stop enabled' : 'Auto-stop disabled');
+            } catch (e) {
+                showToast('Failed to toggle auto-stop', true);
+            }
+        }
+
+        // Init
+        fetchSettings();
+        fetchSchedulingStatus();
+        connectWS();
+    </script>
+</body>
+</html>
