@@ -349,10 +349,9 @@ class IndicatorEngine:
         accumulation = (c > c.shift(5)) & (vol_sma5 > vol_sma5p) & (struct_bias >= 0)
         distribution = (c > c.shift(5)) & (vol_sma5 < vol_sma5p) & (struct_bias <= 0)
 
+        # Pine: math.min(volRatio - 1.0, 1.5) * 15.0 — can be negative when vol < avg
         bull_vol_bonus = green_candle.astype(float) * (vol_ratio - 1.0).clip(upper=1.5) * 15.0
-        bull_vol_bonus = bull_vol_bonus.clip(lower=0)
         bear_vol_bonus = red_candle.astype(float) * (vol_ratio - 1.0).clip(upper=1.5) * 15.0
-        bear_vol_bonus = bear_vol_bonus.clip(lower=0)
 
         vol_score = 50.0 + bull_vol_bonus - bear_vol_bonus
         vol_score = vol_score + accumulation.astype(float) * 12.0 - distribution.astype(float) * 12.0
