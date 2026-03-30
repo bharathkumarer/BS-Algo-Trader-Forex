@@ -1320,6 +1320,58 @@ def create_app(state: AppState = None) -> FastAPI:
             logger.error(f"/api/notifications/summaries error: {e}", exc_info=True)
             raise HTTPException(status_code=500, detail=str(e))
 
+    # ===================================================================
+    # API — Market Holidays
+    # ===================================================================
+
+    @app.get("/api/holidays")
+    async def api_holidays():
+        from bs_algo.engine.signal_manager import NSE_HOLIDAYS_2026
+        from datetime import date, datetime
+
+        today = date.today()
+        holiday_names = {
+            (2026, 1, 15): "Maharashtra Municipal Elections",
+            (2026, 1, 26): "Republic Day",
+            (2026, 3, 3): "Holi",
+            (2026, 3, 26): "Shri Ram Navami",
+            (2026, 3, 31): "Shri Mahavir Jayanti",
+            (2026, 4, 3): "Good Friday",
+            (2026, 4, 14): "Dr. Ambedkar Jayanti",
+            (2026, 5, 1): "Maharashtra Day",
+            (2026, 5, 28): "Bakri Id",
+            (2026, 6, 26): "Muharram",
+            (2026, 9, 14): "Ganesh Chaturthi",
+            (2026, 10, 2): "Gandhi Jayanti",
+            (2026, 10, 20): "Dussehra",
+            (2026, 11, 10): "Diwali - Balipratipada",
+            (2026, 12, 25): "Christmas",
+        }
+
+        is_holiday_today = (today.year, today.month, today.day) in NSE_HOLIDAYS_2026
+        today_name = holiday_names.get((today.year, today.month, today.day), "")
+
+        # Next upcoming holiday
+        upcoming = []
+        for y, m, d in sorted(NSE_HOLIDAYS_2026):
+            hdate = date(y, m, d)
+            if hdate >= today:
+                upcoming.append({
+                    "date": hdate.isoformat(),
+                    "name": holiday_names.get((y, m, d), "Holiday"),
+                    "days_away": (hdate - today).days,
+                })
+
+        return {
+            "is_holiday_today": is_holiday_today,
+            "today_name": today_name,
+            "upcoming": upcoming,
+            "all": [
+                {"date": date(y, m, d).isoformat(), "name": holiday_names.get((y, m, d), "")}
+                for y, m, d in sorted(NSE_HOLIDAYS_2026)
+            ],
+        }
+
     return app
 
 

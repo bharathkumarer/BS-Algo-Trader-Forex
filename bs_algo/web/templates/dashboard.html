@@ -542,6 +542,11 @@ button { cursor: pointer; font-family: inherit; }
     <div class="empty-state" style="padding:6px 0;font-size:.82rem;">Waiting for index data...</div>
   </div>
 
+  <!-- ──────── Holiday Banner ──────── -->
+  <div id="holidayBanner" style="display:none; background:var(--yellow-bg); color:var(--yellow); padding:10px 16px; font-size:13px; font-weight:500; border-radius:var(--radius); margin:8px 16px 0;">
+    <span id="holidayText"></span>
+  </div>
+
   <!-- ──────── Dashboard Content ──────── -->
   <div class="content">
 
@@ -1159,6 +1164,21 @@ button { cursor: pointer; font-family: inherit; }
     d.appendChild(document.createTextNode(s));
     return d.innerHTML;
   }
+
+  /* ─────────────────── Holidays ─────────────────── */
+  fetch("/api/holidays").then(function(r){return r.json();}).then(function(d){
+    var banner = document.getElementById("holidayBanner");
+    var text = document.getElementById("holidayText");
+    if (d.is_holiday_today) {
+      text.textContent = "Market closed today: " + d.today_name;
+      banner.style.display = "block";
+      banner.style.background = "var(--red-bg)";
+      banner.style.color = "var(--red)";
+    } else if (d.upcoming && d.upcoming.length > 0 && d.upcoming[0].days_away <= 3) {
+      text.textContent = "Upcoming holiday: " + d.upcoming[0].name + " (" + d.upcoming[0].date + ", " + d.upcoming[0].days_away + " day" + (d.upcoming[0].days_away > 1 ? "s" : "") + " away)";
+      banner.style.display = "block";
+    }
+  }).catch(function(){});
 
   /* ─────────────────── Init ─────────────────── */
   renderIndicators(null);

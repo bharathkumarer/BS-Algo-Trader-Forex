@@ -492,6 +492,11 @@
             </div>
         </div>
 
+        <!-- Holiday Banner -->
+        <div id="holidayBanner" style="display:none; background:var(--yellow-bg); color:var(--yellow); padding:10px 16px; font-size:13px; font-weight:500; border-radius:var(--radius); margin-bottom:12px;">
+            <span id="holidayText"></span>
+        </div>
+
         <!-- Filters -->
         <div class="filters-row">
             <div class="filter-group">
@@ -844,6 +849,21 @@
                 }
             }).catch(e => alert('Error: ' + e.message));
         }
+
+        // Holidays
+        fetch('/api/holidays').then(r => r.json()).then(d => {
+            const banner = document.getElementById('holidayBanner');
+            const text = document.getElementById('holidayText');
+            if (d.is_holiday_today) {
+                text.textContent = 'Market closed today: ' + d.today_name + ' — No trades today';
+                banner.style.display = 'block';
+                banner.style.background = 'var(--red-bg)';
+                banner.style.color = 'var(--red)';
+            } else if (d.upcoming && d.upcoming.length > 0 && d.upcoming[0].days_away <= 3) {
+                text.textContent = 'Upcoming holiday: ' + d.upcoming[0].name + ' (' + d.upcoming[0].date + ')';
+                banner.style.display = 'block';
+            }
+        }).catch(() => {});
 
         // Init
         connectWebSocket();
