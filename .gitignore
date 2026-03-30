@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+*.spec
+
+# Data
+data/
+config/accounts.enc
+
+# IDE
+.vscode/
+.idea/
+
+# PyInstaller
+*.manifest
+*.spec
+
+# OS
+Thumbs.db
+.DS_Store
+
+# Superpowers
+.superpowers/
+
+# Logs
+*.log

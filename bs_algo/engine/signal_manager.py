@@ -6,6 +6,7 @@ import asyncio
 import logging
 import os
 import threading
+import numpy as np
 import pandas as pd
 from datetime import datetime, timedelta, timezone
 from typing import Optional
@@ -84,6 +85,7 @@ class SignalManager:
         self.latest_data = {}  # {index: latest computed data}
         self.callbacks = []  # UI notification callbacks
         self._loop_task = None
+        self._token_cache = {}  # {(exchange, symbol): token_info} — avoids repeated API calls
         self.notifier = NotificationManager(settings)
 
     def reload_settings(self):
@@ -270,8 +272,13 @@ class SignalManager:
                 # Check daily loss limit
                 await self._check_daily_loss_limit()
 
-                # Wait for next candle interval
-                interval_seconds = int(self.settings.get_setting("candle_timeframe", "5")) * 60
+                # Wait for next candle interval — use shortest timeframe across all enabled indices
+                indices = self.settings.get_tradeable_indices()
+                if indices:
+                    min_tf = min(int(cfg.get("timeframe", "5")) for cfg in indices.values())
+                else:
+                    min_tf = int(self.settings.get_setting("candle_timeframe", "5"))
+                interval_seconds = max(min_tf * 60, 60)  # minimum 60 seconds
                 await asyncio.sleep(interval_seconds)
 
             except asyncio.CancelledError:
@@ -288,8 +295,10 @@ class SignalManager:
 
         indices = self.settings.get_tradeable_indices()
 
-        for symbol, config in indices.items():
+        for i, (symbol, config) in enumerate(indices.items()):
             try:
+                if i > 0:
+                    await asyncio.sleep(5)  # Rate-limit protection between indices (AngelOne limits)
                 await self._process_index(symbol, config)
             except Exception as e:
                 logger.error(f"Error processing {symbol}: {e}", exc_info=True)
@@ -367,9 +376,31 @@ class SignalManager:
         }
 
         def _last(series_or_val):
+            if series_or_val is None:
+                return 0.0
+            # Handle booleans before any array check
+            if isinstance(series_or_val, (bool, np.bool_)):
+                return float(series_or_val)
+            # pandas Series
             if hasattr(series_or_val, "iloc"):
-                return float(series_or_val.iloc[last_idx])
-            return float(series_or_val) if series_or_val is not None else 0.0
+                v = series_or_val.iloc[-1] if len(series_or_val) > 0 else 0.0
+                if isinstance(v, (bool, np.bool_)):
+                    return float(v)
+                return float(v)
+            # numpy array
+            if isinstance(series_or_val, np.ndarray):
+                if series_or_val.ndim == 0:
+                    return float(series_or_val.item())
+                if len(series_or_val) == 0:
+                    return 0.0
+                v = series_or_val.flat[-1]
+                return float(v)
+            # list or other sequence
+            if hasattr(series_or_val, "__len__") and not isinstance(series_or_val, str):
+                if len(series_or_val) == 0:
+                    return 0.0
+                return float(series_or_val[-1])
+            return float(series_or_val)
 
         ind_last = {k: _last(v) for k, v in ind.items()}
         ut_last = {k: _last(v) for k, v in ut.items()}
@@ -411,23 +442,40 @@ class SignalManager:
         buy_signal = _last(conf.get("buy_signal", False))
         sell_signal = _last(conf.get("sell_signal", False))
 
+        # ── Diagnostic logging ──
+        bull_conf_score = _last(conf.get("bull_conf", 0))
+        bear_conf_score = _last(conf.get("bear_conf", 0))
+        bull_factors = _last(conf.get("bull_factors", 0))
+        bear_factors = _last(conf.get("bear_factors", 0))
+        bull_rr_raw = entry.get("bull_rr", 0)
+        bear_rr_raw = entry.get("bear_rr", 0)
+        signal_path = _last(conf.get("signal_path", 0))
+        logger.info(
+            f"[SCAN] {symbol}: buy={buy_signal} sell={sell_signal} | "
+            f"bull_conf={bull_conf_score:.0f}% factors={bull_factors:.0f} rr={bull_rr_raw:.2f} | "
+            f"bear_conf={bear_conf_score:.0f}% factors={bear_factors:.0f} rr={bear_rr_raw:.2f} | "
+            f"path={signal_path:.0f} price={bar_data['close']:.2f}"
+        )
+
         # R:R enforcement
         min_rr = self.settings.get_min_rr()
         if buy_signal:
             bull_rr = entry.get("bull_rr", 0)
             if bull_rr < min_rr:
+                logger.info(f"[FILTER] {symbol} BUY rejected: R:R {bull_rr:.2f} < min {min_rr:.2f}")
                 buy_signal = False
 
         if sell_signal:
             bear_rr = entry.get("bear_rr", 0)
             if bear_rr < min_rr:
+                logger.info(f"[FILTER] {symbol} SELL rejected: R:R {bear_rr:.2f} < min {min_rr:.2f}")
                 sell_signal = False
 
         # Max positions check
         max_positions = self.settings.get_setting("max_open_positions", 10)
         if self.positions.open_count >= max_positions:
             if buy_signal or sell_signal:
-                logger.info(f"Signal on {symbol} ignored — max positions ({max_positions}) reached")
+                logger.info(f"[FILTER] {symbol} signal ignored — max positions ({max_positions}) reached")
             return
 
         # Process signal
@@ -845,30 +893,44 @@ class SignalManager:
             return []
 
         # Calculate date range (500 candles) — use IST for Indian market
+        # Market hours: 9:15–15:30 = 375 minutes/day
+        # Must go back enough calendar days to cover 500 candles including non-market hours/weekends
         to_date = self._ist_now()
-        # Estimate from_date based on interval
         minute_map = {"ONE": 1, "THREE": 3, "FIVE": 5, "FIFTEEN": 15, "THIRTY": 30}
         if "MINUTE" in interval:
             word = interval.split("_")[0]
             minutes_per_candle = int(word) if word.isdigit() else minute_map.get(word, 5)
-            from_date = to_date - timedelta(minutes=500 * minutes_per_candle)
+            candles_per_day = 375 // minutes_per_candle  # market minutes per day
+            days_needed = max(3, (500 // candles_per_day) + 2)  # +2 for weekends/holidays
+            from_date = to_date - timedelta(days=days_needed)
         elif interval == "ONE_HOUR":
-            from_date = to_date - timedelta(hours=500)
+            from_date = to_date - timedelta(days=90)
         else:
             from_date = to_date - timedelta(days=500)
 
-        # Get symbol token
-        token_info = self.client.search_symbol(exchange, symbol)
-        if not token_info:
+        # Get symbol token for candle data
+        # Use NFO futures for index symbols (has real volume data)
+        # Fall back to NSE spot index if futures lookup fails
+        symbol_token, use_exchange = self._resolve_candle_token(symbol, exchange)
+        if not symbol_token:
+            logger.warning(f"No token found for {symbol}")
             return []
+        exchange = use_exchange  # may have switched to NFO
+
+        logger.debug(
+            f"Fetching candles: {symbol} token={symbol_token} "
+            f"interval={interval} from={from_date.strftime('%Y-%m-%d %H:%M')} "
+            f"to={to_date.strftime('%Y-%m-%d %H:%M')}"
+        )
 
         candles = self.client.get_candle_data(
-            symbol_token=token_info.get("symboltoken", ""),
+            symbol_token=symbol_token,
             exchange=exchange,
             interval=interval,
             from_date=from_date.strftime("%Y-%m-%d %H:%M"),
             to_date=to_date.strftime("%Y-%m-%d %H:%M"),
         )
+        logger.info(f"Candles fetched for {symbol}: {len(candles) if candles else 0}")
         return candles
 
     def _candles_to_dataframe(self, candles: list) -> pd.DataFrame:
@@ -883,6 +945,74 @@ class SignalManager:
         df["volume"] = df["volume"].astype(int)
         df = df.sort_values("datetime").reset_index(drop=True)
         return df
+
+    def _resolve_candle_token(self, symbol: str, exchange: str) -> tuple:
+        """Resolve the best symbol token for candle data.
+
+        For index symbols (NIFTY, BANKNIFTY, etc.), use NFO futures
+        because they have real volume data. Falls back to NSE spot index.
+
+        Returns (symbol_token, exchange) tuple.
+        """
+        from bs_algo.config.settings_manager import INDEX_TOKENS
+
+        # Check if we already resolved this symbol
+        cache_key = f"resolved_{symbol}"
+        if cache_key in self._token_cache:
+            return self._token_cache[cache_key]
+
+        # For index symbols, try NFO futures first (has volume)
+        if symbol in INDEX_TOKENS:
+            try:
+                fut_token = self._find_futures_token(symbol)
+                if fut_token:
+                    result = (fut_token, "NFO")
+                    self._token_cache[cache_key] = result
+                    logger.info(f"Using NFO futures for {symbol}: token={fut_token}")
+                    return result
+            except Exception as e:
+                logger.warning(f"Failed to find futures token for {symbol}: {e}")
+
+            # Fallback to spot index (no volume)
+            result = (INDEX_TOKENS[symbol], exchange)
+            self._token_cache[cache_key] = result
+            logger.info(f"Using spot index for {symbol}: token={INDEX_TOKENS[symbol]} (no volume)")
+            return result
+
+        # Non-index symbols: use searchScrip
+        token_info = self.client.search_symbol(exchange, symbol) if self.client else {}
+        if token_info:
+            result = (token_info.get("symboltoken", ""), exchange)
+            self._token_cache[cache_key] = result
+            return result
+
+        return ("", exchange)
+
+    def _find_futures_token(self, symbol: str) -> str:
+        """Find the current month futures contract token for an index symbol."""
+        if not self.client:
+            return ""
+
+        # Try searchScrip for nearest futures contract
+        try:
+            # AngelOne searchScrip can find futures with "FUT" suffix
+            result = self.client.smart_api.searchScrip("NFO", f"{symbol} FUT")
+            if result and result.get("status") and result.get("data"):
+                # Filter for FUTIDX type and find nearest expiry
+                futures = [
+                    s for s in result["data"]
+                    if "FUT" in s.get("tradingsymbol", "")
+                    and s.get("instrumenttype", "") in ("FUTIDX", "")
+                ]
+                if futures:
+                    # First result is usually the nearest expiry
+                    token = futures[0].get("symboltoken", "")
+                    logger.info(f"Found futures: {futures[0].get('tradingsymbol', '')} token={token}")
+                    return token
+        except Exception as e:
+            logger.warning(f"searchScrip for {symbol} futures failed: {e}")
+
+        return ""
 
     def get_market_sentiment(self) -> dict:
         """Get market sentiment for Nifty, Bank Nifty, Sensex."""

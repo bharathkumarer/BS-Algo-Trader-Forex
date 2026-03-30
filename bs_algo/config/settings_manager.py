@@ -99,9 +99,20 @@ DEFAULT_SETTINGS = {
     },
 }
 
+# AngelOne SmartAPI symbol tokens for indices (not discoverable via searchScrip)
+INDEX_TOKENS = {
+    "NIFTY": "99926000",
+    "BANKNIFTY": "99926009",
+    "SENSEX": "99919000",
+    "FINNIFTY": "99926037",
+    "MIDCPNIFTY": "99926074",
+    "BANKEX": "99919015",
+}
+
 DEFAULT_INDICES = {
     "NIFTY": {
         "symbol": "NIFTY",
+        "symbol_token": "99926000",
         "exchange": "NSE",
         "name": "Nifty 50",
         "enabled": True,
@@ -114,6 +125,7 @@ DEFAULT_INDICES = {
     },
     "BANKNIFTY": {
         "symbol": "BANKNIFTY",
+        "symbol_token": "99926009",
         "exchange": "NSE",
         "name": "Bank Nifty",
         "enabled": True,
@@ -126,6 +138,7 @@ DEFAULT_INDICES = {
     },
     "SENSEX": {
         "symbol": "SENSEX",
+        "symbol_token": "99919000",
         "exchange": "BSE",
         "name": "Sensex",
         "enabled": True,
@@ -138,6 +151,7 @@ DEFAULT_INDICES = {
     },
     "FINNIFTY": {
         "symbol": "FINNIFTY",
+        "symbol_token": "99926037",
         "exchange": "NSE",
         "name": "Nifty Financial Services",
         "enabled": False,
@@ -150,6 +164,7 @@ DEFAULT_INDICES = {
     },
     "MIDCPNIFTY": {
         "symbol": "MIDCPNIFTY",
+        "symbol_token": "99926074",
         "exchange": "NSE",
         "name": "Nifty Midcap Select",
         "enabled": False,
@@ -159,6 +174,19 @@ DEFAULT_INDICES = {
         "lots": 1,
         "timeframe": "15",
         "expiry_preference": "weekly",
+    },
+    "BANKEX": {
+        "symbol": "BANKEX",
+        "symbol_token": "99919015",
+        "exchange": "BSE",
+        "name": "BSE Bankex",
+        "enabled": False,
+        "trade_enabled": False,
+        "is_default": False,
+        "lot_size": 15,
+        "lots": 1,
+        "timeframe": "15",
+        "expiry_preference": "monthly",
     },
 }
 

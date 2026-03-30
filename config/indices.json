@@ -1,0 +1,62 @@
+{
+  "NIFTY": {
+    "symbol": "NIFTY",
+    "exchange": "NSE",
+    "name": "Nifty 50",
+    "enabled": true,
+    "trade_enabled": true,
+    "is_default": true,
+    "lot_size": 25,
+    "lots": 1,
+    "timeframe": "1",
+    "expiry_preference": "weekly"
+  },
+  "BANKNIFTY": {
+    "symbol": "BANKNIFTY",
+    "exchange": "NSE",
+    "name": "Bank Nifty",
+    "enabled": true,
+    "trade_enabled": true,
+    "is_default": true,
+    "lot_size": 15,
+    "lots": 1,
+    "timeframe": "1",
+    "expiry_preference": "weekly"
+  },
+  "SENSEX": {
+    "exchange": "NSE",
+    "name": "SENSEX",
+    "enabled": true,
+    "trade_enabled": false,
+    "lot_size": 10,
+    "lots": 1,
+    "timeframe": "1",
+    "expiry_preference": "weekly",
+    "symbol": "SENSEX",
+    "is_default": false
+  },
+  "FINNIFTY": {
+    "symbol": "FINNIFTY",
+    "exchange": "NSE",
+    "name": "Nifty Financial Services",
+    "enabled": false,
+    "trade_enabled": false,
+    "is_default": false,
+    "lot_size": 25,
+    "lots": 1,
+    "timeframe": "1",
+    "expiry_preference": "weekly"
+  },
+  "MIDCPNIFTY": {
+    "symbol": "MIDCPNIFTY",
+    "exchange": "NSE",
+    "name": "Nifty Midcap Select",
+    "enabled": true,
+    "trade_enabled": true,
+    "is_default": false,
+    "lot_size": 50,
+    "lots": 1,
+    "timeframe": "1",
+    "expiry_preference": "weekly"
+  }
+}

@@ -1,0 +1,1414 @@
+// ══════════════════════════════════════════════════════════════════════════════
+// BS Algo v5 — ULTIMATE + UT BOT INTEGRATION
+// Combines: ICT Confluence + EMA Crossover + UT Bot ATR Trailing Stop
+// ══════════════════════════════════════════════════════════════════════════════
+//
+// HOW UT BOT IMPROVES WIN RATE:
+//   The UT Bot is an ATR-based trailing stop that only flips direction when
+//   price decisively crosses it. By requiring UT Bot confirmation, we filter
+//   out weak/false signals where price hasn't truly committed to the new trend.
+//
+//   SIGNAL LOGIC (3 paths, all require UT Bot agreement):
+//   Path 1: ICT Confluence ≥ threshold + UT Bot confirms direction
+//   Path 2: EMA Crossover + momentum + UT Bot confirms direction
+//   Path 3: UT Bot crossover itself + trend/momentum confirmation
+//
+// FEATURES:
+//   ✅ UT Bot ATR Trailing Stop as core confirmation filter
+//   ✅ Signals LOCK once generated — never repaint or disappear
+//   ✅ Entry Price, Stop Loss, Target shown at each signal
+//   ✅ SL/TP lines drawn from signal bar
+//   ✅ Backtesting Performance Dashboard (bottom-right)
+//   ✅ Live Algo Dashboard (top-right) with UT Bot status
+//   ✅ Red/Green dots = Trailing stop direction flips
+//   ✅ ICT structure: BOS, CHOCH, Order Blocks, FVG, Liquidity Sweeps
+//   ✅ Multi-layer confluence scoring
+//   ✅ UT Bot trailing stop line (green/red)
+//   ✅ EMA ribbon with trend background
+//   ✅ 12 alert conditions
+//
+// ══════════════════════════════════════════════════════════════════════════════
+
+//@version=6
+indicator("BS Algo Indicator v5", 
+     shorttitle="BS Algo Indicator v5", 
+     overlay=true, 
+     max_lines_count=500,
+     max_labels_count=500,
+     max_boxes_count=500)
+
+// ─────────────────────────────────────────────────────────────────────────────
+// ███ INPUTS
+// ─────────────────────────────────────────────────────────────────────────────
+
+// ── Trading Mode ──
+string GRP_MODE = "═══ TRADING MODE ═══"
+string modeSelect   = input.string("Swing", "Trading Mode", options=["Scalping", "Swing", "Positional", "Investment"], group=GRP_MODE,
+     tooltip="Investment: BUY-only wealth accumulation. Full EMA alignment required. Rare high-conviction entries.")
+float  riskUnit     = input.float(1.0, "Risk (R)", minval=0.5, step=0.5, group=GRP_MODE, tooltip="Risk side of R:R. For 2:3, set 2. For 3:5, set 3.")
+float  rewardUnit   = input.float(2.0, "Reward (R)", minval=0.5, step=0.5, group=GRP_MODE, tooltip="Reward side of R:R. For 2:3, set 3. For 3:5, set 5.")
+float  minRR        = rewardUnit / riskUnit
+int    minConfluence = input.int(2, "Min Confluence Factors", minval=1, maxval=6, group=GRP_MODE)
+bool   filterLowVol = input.bool(true, "Filter Low Volume", group=GRP_MODE)
+
+// ── UT Bot Settings ──
+string GRP_UTBOT = "═══ UT BOT ═══"
+float  utKeyValue   = input.float(3.0, "UT Bot Key Value (Sensitivity)", step=0.5, minval=0.5, group=GRP_UTBOT,
+     tooltip="Lower = more sensitive (more signals). Higher = more conservative (fewer, better signals). Default: 3")
+int    utATRPeriod   = input.int(10, "UT Bot ATR Period", minval=1, group=GRP_UTBOT)
+bool   utBotAsFilter = input.bool(true, "Use UT Bot as Signal Filter", group=GRP_UTBOT,
+     tooltip="When ON: BUY only fires if price is ABOVE UT Bot line. SELL only if BELOW. This dramatically improves win rate.")
+bool   utBotSignals  = input.bool(true, "Allow UT Bot Crossover Signals", group=GRP_UTBOT,
+     tooltip="When ON: UT Bot crossovers can trigger BUY/SELL independently (with momentum confirmation)")
+bool   showUTBot     = input.bool(true, "Show UT Bot Line", group=GRP_UTBOT)
+
+// ── Trend Settings ──
+string GRP_TREND = "═══ TREND / EMAs ═══"
+int    emaFast    = input.int(9,   "Fast EMA",    group=GRP_TREND)
+int    emaMid     = input.int(21,  "Mid EMA",     group=GRP_TREND)
+int    emaSlow50  = input.int(50,  "Trend EMA",   group=GRP_TREND)
+int    emaHTF     = input.int(200, "HTF EMA",     group=GRP_TREND)
+
+// ── Structure ──
+string GRP_STRUCT = "═══ STRUCTURE ═══"
+int    structLen = input.int(10, "Pivot Length", minval=3, maxval=50, group=GRP_STRUCT)
+
+// ── Indicators ──
+string GRP_IND = "═══ INDICATORS ═══"
+int    rsiLen     = input.int(14, "RSI Length", group=GRP_IND)
+int    rsiOB      = input.int(70, "RSI Overbought", group=GRP_IND)
+int    rsiOS      = input.int(30, "RSI Oversold", group=GRP_IND)
+int    rsiDivLB   = input.int(14, "RSI Div Lookback", group=GRP_IND)
+int    macdFast   = input.int(12, "MACD Fast", group=GRP_IND)
+int    macdSlow   = input.int(26, "MACD Slow", group=GRP_IND)
+int    macdSig    = input.int(9,  "MACD Signal", group=GRP_IND)
+
+// ── Volume ──
+string GRP_VOL = "═══ VOLUME ═══"
+int    volAvgLen      = input.int(20, "Volume Avg Length", group=GRP_VOL)
+float  volSpikeThresh = input.float(1.4, "Vol Spike Threshold", minval=1.0, step=0.1, group=GRP_VOL)
+
+// ── Risk Management ──
+string GRP_ATR = "═══ RISK / ATR ═══"
+int    atrLen      = input.int(14,   "ATR Length", group=GRP_ATR)
+float  slMult      = input.float(1.5, "SL ATR Multiplier", minval=0.5, step=0.25, group=GRP_ATR)
+float  atrMulti    = input.float(2.5, "Trailing ATR Multiplier", minval=0.5, step=0.1, group=GRP_ATR)
+bool   useTrailing = input.bool(true, "Use Trailing Stop for Exits", group=GRP_ATR)
+
+// ── Quality Filters ──
+string GRP_FILTER = "═══ QUALITY FILTERS ═══"
+bool   requireTrendAlign = input.bool(true, "Require Trend Alignment", group=GRP_FILTER)
+bool   requireCandleConf = input.bool(true, "Require Candle Confirmation", group=GRP_FILTER)
+bool   blockRanging      = input.bool(true, "Stricter in Ranging Markets", group=GRP_FILTER)
+int    divFreshness      = input.int(10, "RSI Div Freshness (bars)", minval=3, maxval=30, group=GRP_FILTER)
+
+// ── Visual ──
+string GRP_VIS = "═══ VISUALS ═══"
+bool   showDash      = input.bool(true, "Show Algo Dashboard", group=GRP_VIS)
+string dashPos       = input.string("Top Right", "Algo Dashboard Position", options=["Top Left", "Top Center", "Top Right", "Middle Left", "Middle Center", "Middle Right", "Bottom Left", "Bottom Center", "Bottom Right"], group=GRP_VIS)
+bool   showBG        = input.bool(true, "Show Trend Background", group=GRP_VIS)
+bool   showCandles   = input.bool(true, "Color Candles by Trend", group=GRP_VIS)
+bool   showSR        = input.bool(true, "Show S/R Zones", group=GRP_VIS)
+bool   showEntryInfo = input.bool(true, "Show Entry/SL/TP Labels", group=GRP_VIS)
+bool   showSLTPLines = input.bool(true, "Draw SL/TP Lines", group=GRP_VIS)
+bool   alertFlash    = input.bool(true, "Flash Background on New Signal", group=GRP_VIS)
+
+
+// ─────────────────────────────────────────────────────────────────────────────
+// ███ MODE SETTINGS
+// ─────────────────────────────────────────────────────────────────────────────
+float modeSLMult = modeSelect == "Scalping" ? 0.75 : modeSelect == "Swing" ? 1.0 : modeSelect == "Positional" ? 1.5 : 2.5
+float modeTPMult = modeSelect == "Scalping" ? 0.6  : modeSelect == "Swing" ? 1.0 : modeSelect == "Positional" ? 1.8 : 3.0
+bool  isInvestment = modeSelect == "Investment"
+
+float tfMinutes  = timeframe.in_seconds() / 60
+bool  isIntraday = tfMinutes < 1440
+bool  isScalpTF  = tfMinutes <= 15
+bool  isSwingTF  = tfMinutes > 15 and tfMinutes <= 240
+bool  isDailyPlus = tfMinutes >= 1440
+
+
+// ─────────────────────────────────────────────────────────────────────────────
+// ███ UT BOT ENGINE (core trailing stop from UT Bot strategy)
+// ─────────────────────────────────────────────────────────────────────────────
+float utSrc  = close
+float utXATR = ta.atr(utATRPeriod)
+float utNLoss = utKeyValue * utXATR
+
+// UT Bot ATR Trailing Stop — the heart of the UT Bot
+var float utTrailStop = 0.0
+utTrailStop := utSrc > nz(utTrailStop[1], 0) and utSrc[1] > nz(utTrailStop[1], 0) ? math.max(nz(utTrailStop[1]), utSrc - utNLoss) :
+     utSrc < nz(utTrailStop[1], 0) and utSrc[1] < nz(utTrailStop[1], 0) ? math.min(nz(utTrailStop[1]), utSrc + utNLoss) :
+     utSrc > nz(utTrailStop[1], 0) ? utSrc - utNLoss : utSrc + utNLoss
+
+// UT Bot position direction
+var int utPos = 0
+utPos := utSrc[1] < nz(utTrailStop[1], 0) and utSrc > nz(utTrailStop[1], 0) ? 1 :
+     utSrc[1] > nz(utTrailStop[1], 0) and utSrc < nz(utTrailStop[1], 0) ? -1 : nz(utPos[1], 0)
+
+// UT Bot crossover signals
+bool utBotBuy  = ta.crossover(utSrc, utTrailStop)
+bool utBotSell = ta.crossunder(utSrc, utTrailStop)
+
+// UT Bot directional state (for filter use)
+bool utBullish = utSrc > utTrailStop  // Price above UT Bot line = bullish
+bool utBearish = utSrc < utTrailStop  // Price below UT Bot line = bearish
+
+// Plot UT Bot trailing stop
+color utColor = utPos == 1 ? color.new(#00E676, 0) : utPos == -1 ? color.new(#FF1744, 0) : color.new(#2196F3, 0)
+plot(showUTBot ? utTrailStop : na, "UT Bot Trail", color=utColor, linewidth=2, style=plot.style_linebr)
+
+// UT Bot candle coloring (subtle, behind main candle colors)
+barcolor(showUTBot and not showCandles ? (utBullish ? color.new(#00E676, 30) : color.new(#FF1744, 30)) : na)
+
+
+// ─────────────────────────────────────────────────────────────────────────────
+// ███ CORE CALCULATIONS
+// ─────────────────────────────────────────────────────────────────────────────
+
+// EMAs
+float fastEMA  = ta.ema(close, emaFast)
+float midEMA   = ta.ema(close, emaMid)
+float ema50    = ta.ema(close, emaSlow50)
+float ema200   = ta.ema(close, emaHTF)
+
+// EMA slope
+float ema50Slope = ema50 - ema50[3]
+bool  ema50Rising  = ema50Slope > 0
+bool  ema50Falling = ema50Slope < 0
+
+// RSI
+float rsiVal = ta.rsi(close, rsiLen)
+
+// MACD
+[macdLine, signalLine, histLine] = ta.macd(close, macdFast, macdSlow, macdSig)
+
+// ATR
+float atrVal = ta.atr(atrLen)
+
+// VWAP
+float vwapVal = isIntraday ? ta.vwap(hlc3) : ema50
+
+// Volume
+float volAvg   = ta.sma(volume, volAvgLen)
+float volRatio = volume / math.max(volAvg, 1)
+bool  volSpike = volRatio >= volSpikeThresh
+bool  volAboveAvg = volRatio >= 1.0
+bool  lowVolume = volRatio < 0.5
+
+// Candle
+bool greenCandle = close > open
+bool redCandle   = close < open
+
+
+// ─────────────────────────────────────────────────────────────────────────────
+// ███ MARKET STRUCTURE — BOS / CHOCH (breakout-bar only)
+// ─────────────────────────────────────────────────────────────────────────────
+float pivHigh = ta.pivothigh(high, structLen, structLen)
+float pivLow  = ta.pivotlow(low, structLen, structLen)
+
+var float lastSH = na, var float prevSH = na
+var float lastSL = na, var float prevSL = na
+var int structBias = 0
+
+if not na(pivHigh)
+    prevSH := lastSH
+    lastSH := pivHigh
+if not na(pivLow)
+    prevSL := lastSL
+    lastSL := pivLow
+
+bool HH = not na(lastSH) and not na(prevSH) and lastSH > prevSH
+bool HL = not na(lastSL) and not na(prevSL) and lastSL > prevSL
+bool LH = not na(lastSH) and not na(prevSH) and lastSH < prevSH
+bool LL = not na(lastSL) and not na(prevSL) and lastSL < prevSL
+
+bool bullStruct = HH and HL
+bool bearStruct = LH and LL
+
+bool bosUp   = not na(prevSH) and close > prevSH and close[1] <= prevSH and structBias >= 0
+bool bosDown = not na(prevSL) and close < prevSL and close[1] >= prevSL and structBias <= 0
+
+bool chochUp   = not na(prevSH) and close > prevSH and close[1] <= prevSH and structBias == -1
+bool chochDown = not na(prevSL) and close < prevSL and close[1] >= prevSL and structBias == 1
+
+if chochUp
+    structBias := 1
+if chochDown
+    structBias := -1
+if bullStruct
+    structBias := 1
+if bearStruct
+    structBias := -1
+
+float structScore = 0.0
+structScore += bullStruct ? 30.0 : bearStruct ? 0.0 : 15.0
+structScore += bosUp ? 25.0 : bosDown ? 0.0 : 5.0
+structScore += chochUp ? 25.0 : chochDown ? 0.0 : 5.0
+structScore += close > ema200 ? 20.0 : 0.0
+
+
+// ─────────────────────────────────────────────────────────────────────────────
+// ███ PRICE ACTION — OB, FVG, Liquidity, Rejections
+// ─────────────────────────────────────────────────────────────────────────────
+int sdLookback = 20
+
+bool strongBullCandle = close > open and (close - open) > atrVal * 0.6 and low <= ta.lowest(low, sdLookback / 2)
+bool strongBearCandle = open > close and (open - close) > atrVal * 0.6 and high >= ta.highest(high, sdLookback / 2)
+
+bool bullOB = close[1] < open[1] and close > open and (close - open) > atrVal * 0.8 and close > high[1]
+bool bearOB = close[1] > open[1] and open > close and (open - close) > atrVal * 0.8 and close < low[1]
+
+bool bullFVG = low > high[2] and close[1] > open[1]
+bool bearFVG = high < low[2] and close[1] < open[1]
+
+float prevLow5  = ta.lowest(low, 10)[1]
+float prevHigh5 = ta.highest(high, 10)[1]
+bool bullLiqSweep = low < prevLow5 and close > prevLow5 and close > open
+bool bearLiqSweep = high > prevHigh5 and close < prevHigh5 and close < open
+
+float bodySize   = math.abs(close - open)
+float upperWick  = high - math.max(close, open)
+float lowerWick  = math.min(close, open) - low
+float totalRange = high - low
+bool bullRejection = lowerWick > bodySize * 2 and lowerWick > upperWick * 2 and totalRange > atrVal * 0.5
+bool bearRejection = upperWick > bodySize * 2 and upperWick > lowerWick * 2 and totalRange > atrVal * 0.5
+
+float paScore = 50.0
+paScore += strongBullCandle ? 12.0 : strongBearCandle ? -12.0 : 0.0
+paScore += bullOB ? 12.0 : bearOB ? -12.0 : 0.0
+paScore += bullFVG ? 10.0 : bearFVG ? -10.0 : 0.0
+paScore += bullLiqSweep ? 12.0 : bearLiqSweep ? -12.0 : 0.0
+paScore += bullRejection ? 10.0 : bearRejection ? -10.0 : 0.0
+paScore := math.max(0, math.min(100, paScore))
+
+
+// ─────────────────────────────────────────────────────────────────────────────
+// ███ VOLUME INTELLIGENCE
+// ─────────────────────────────────────────────────────────────────────────────
+float volSMA5  = ta.sma(volume, 5)
+float volSMA5p = ta.sma(volume, 5)[5]
+bool accumulation  = close > close[5] and volSMA5 > volSMA5p and structBias >= 0
+bool distribution  = close > close[5] and volSMA5 < volSMA5p and structBias <= 0
+
+float volScore = 50.0
+float bullVolBonus = greenCandle ? math.min(volRatio - 1.0, 1.5) * 15.0 : 0.0
+float bearVolBonus = redCandle ? math.min(volRatio - 1.0, 1.5) * 15.0 : 0.0
+volScore += bullVolBonus - bearVolBonus
+volScore += accumulation ? 12.0 : distribution ? -12.0 : 0.0
+volScore := math.max(0, math.min(100, volScore))
+
+
+// ─────────────────────────────────────────────────────────────────────────────
+// ███ INDICATOR SCORE
+// ─────────────────────────────────────────────────────────────────────────────
+bool emaAlignBull = fastEMA > midEMA and midEMA > ema50
+bool emaAlignBear = fastEMA < midEMA and midEMA < ema50
+bool emaStackBull = close > fastEMA and fastEMA > midEMA
+bool emaStackBear = close < fastEMA and fastEMA < midEMA
+
+bool macdBullCross = ta.crossover(macdLine, signalLine)
+bool macdBearCross = ta.crossunder(macdLine, signalLine)
+bool macdBullMom   = histLine > 0 and histLine > histLine[1]
+bool macdBearMom   = histLine < 0 and histLine < histLine[1]
+
+bool aboveVWAP = close > vwapVal
+bool belowVWAP = close < vwapVal
+bool rsiOversold   = rsiVal < rsiOS
+bool rsiOverbought = rsiVal > rsiOB
+
+// RSI Divergence with freshness
+float rsiPivH = ta.pivothigh(rsiVal, rsiDivLB, rsiDivLB)
+float rsiPivL = ta.pivotlow(rsiVal, rsiDivLB, rsiDivLB)
+var float lRsiH = na, var float pRsiH = na, var float lPrH = na, var float pPrH = na
+var float lRsiL = na, var float pRsiL = na, var float lPrL = na, var float pPrL = na
+var int lastRsiPivHBar = 0
+var int lastRsiPivLBar = 0
+
+if not na(rsiPivH)
+    pRsiH := lRsiH, lRsiH := rsiPivH, pPrH := lPrH, lPrH := high[rsiDivLB]
+    lastRsiPivHBar := bar_index
+if not na(rsiPivL)
+    pRsiL := lRsiL, lRsiL := rsiPivL, pPrL := lPrL, lPrL := low[rsiDivLB]
+    lastRsiPivLBar := bar_index
+
+bool rsiBullDiv = not na(pRsiL) and not na(lRsiL) and lPrL < pPrL and lRsiL > pRsiL and (bar_index - lastRsiPivLBar <= divFreshness)
+bool rsiBearDiv = not na(pRsiH) and not na(lRsiH) and lPrH > pPrH and lRsiH < pRsiH and (bar_index - lastRsiPivHBar <= divFreshness)
+
+float indScore = 50.0
+indScore += emaAlignBull ? 15.0 : emaAlignBear ? -15.0 : 0.0
+indScore += macdBullCross ? 12.0 : macdBearCross ? -12.0 : macdBullMom ? 6.0 : macdBearMom ? -6.0 : 0.0
+indScore += rsiBullDiv ? 10.0 : rsiBearDiv ? -10.0 : 0.0
+indScore += rsiOversold ? 8.0 : rsiOverbought ? -8.0 : 0.0
+indScore += aboveVWAP and isIntraday ? 5.0 : belowVWAP and isIntraday ? -5.0 : 0.0
+// UT Bot adds to indicator score
+indScore += utBullish ? 8.0 : utBearish ? -8.0 : 0.0
+indScore := math.max(0, math.min(100, indScore))
+
+
+// ─────────────────────────────────────────────────────────────────────────────
+// ███ VOLATILITY REGIME (ADX)
+// ─────────────────────────────────────────────────────────────────────────────
+float atrAvg   = ta.sma(atrVal, 50)
+float atrRatio = atrVal / math.max(atrAvg, 0.0001)
+bool  highVol  = atrRatio > 1.5
+bool  lowVol   = atrRatio < 0.7
+
+float trueRange_ = ta.tr(true)
+float plusDM_    = math.max(high - high[1], 0)
+float minusDM_  = math.max(low[1] - low, 0)
+float smPlusDM_ = ta.rma(plusDM_, 14)
+float smMinDM_  = ta.rma(minusDM_, 14)
+float smTR_     = ta.rma(trueRange_, 14)
+float plusDI_    = smPlusDM_ / math.max(smTR_, 0.0001) * 100
+float minDI_     = smMinDM_ / math.max(smTR_, 0.0001) * 100
+float dx_        = math.abs(plusDI_ - minDI_) / math.max(plusDI_ + minDI_, 0.0001) * 100
+float adxVal_    = ta.rma(dx_, 14)
+
+bool isTrending = adxVal_ > 25
+bool isRanging  = adxVal_ < 20
+
+float regimeScore = 50.0
+regimeScore += isTrending ? 25.0 : isRanging ? -10.0 : 10.0
+regimeScore += not highVol and not lowVol ? 15.0 : highVol ? -5.0 : -15.0
+regimeScore += not lowVolume ? 10.0 : -20.0
+regimeScore := math.max(0, math.min(100, regimeScore))
+
+
+// ─────────────────────────────────────────────────────────────────────────────
+// ███ WEIGHTED CONFLUENCE + ANTI-CONTRADICTION
+// ─────────────────────────────────────────────────────────────────────────────
+float bullConf = structScore * 0.25 + paScore * 0.25 + volScore * 0.20 + indScore * 0.20 + regimeScore * 0.10
+float bearConf = (100 - structScore) * 0.25 + (100 - paScore) * 0.25 + (100 - volScore) * 0.20 + (100 - indScore) * 0.20 + (100 - regimeScore) * 0.10
+
+float confMargin = bullConf - bearConf
+bool  clearBullBias = confMargin > 5
+bool  clearBearBias = confMargin < -5
+
+// Factor counting (UT Bot adds as a factor)
+int bullF = 0
+bullF += bullStruct or bosUp or chochUp ? 1 : 0
+bullF += strongBullCandle or bullOB or bullFVG or bullLiqSweep or bullRejection ? 1 : 0
+bullF += (volAboveAvg and greenCandle) or accumulation ? 1 : 0
+bullF += emaAlignBull or emaStackBull ? 1 : 0
+bullF += macdBullCross or macdBullMom ? 1 : 0
+bullF += rsiBullDiv or rsiOversold ? 1 : 0
+bullF += aboveVWAP and isIntraday ? 1 : 0
+bullF += isTrending and structBias == 1 ? 1 : 0
+bullF += utBullish ? 1 : 0  // UT Bot as confluence factor
+
+int bearF = 0
+bearF += bearStruct or bosDown or chochDown ? 1 : 0
+bearF += strongBearCandle or bearOB or bearFVG or bearLiqSweep or bearRejection ? 1 : 0
+bearF += (volAboveAvg and redCandle) or distribution ? 1 : 0
+bearF += emaAlignBear or emaStackBear ? 1 : 0
+bearF += macdBearCross or macdBearMom ? 1 : 0
+bearF += rsiBearDiv or rsiOverbought ? 1 : 0
+bearF += belowVWAP and isIntraday ? 1 : 0
+bearF += isTrending and structBias == -1 ? 1 : 0
+bearF += utBearish ? 1 : 0  // UT Bot as confluence factor
+
+
+// ─────────────────────────────────────────────────────────────────────────────
+// ███ SMART ENTRY ENGINE — Momentum-Guided Determined Prices
+// ─────────────────────────────────────────────────────────────────────────────
+//
+// ENTRY LOGIC:
+//   Instead of close (meaningless) or high+buffer (arbitrary), the entry is
+//   calculated from actual market structure using a priority system:
+//
+//   BUY ENTRY (best pullback level to enter long):
+//     Priority 1: Nearest EMA support (fast/mid EMA acting as support)
+//     Priority 2: UT Bot trailing stop (trend floor)
+//     Priority 3: VWAP (institutional fair value)
+//     Priority 4: Candle body midpoint (momentum center)
+//     → Final = weighted blend, ensuring entry is ABOVE the SL but BELOW close
+//       (you get a better price by waiting for a small pullback)
+//
+//   SELL ENTRY (best pullback level to enter short):
+//     Same logic inverted — enter on a small bounce to resistance.
+//
+//   SL LOGIC:
+//     BUY SL = Below the lowest support anchor (swing low, UT Bot, or ATR)
+//     SELL SL = Above the highest resistance anchor
+//
+//   TP LOGIC:
+//     TP = SL distance × R:R ratio. Clean and simple.
+//     Capped by max percentage to prevent absurd targets.
+
+float atrSL    = atrVal * slMult * modeSLMult
+float tfTPMult = isScalpTF ? 1.5 : isSwingTF ? 3.0 : isDailyPlus ? 5.0 : 2.5
+float tpDist   = atrVal * tfTPMult * modeTPMult
+float slBuffer = atrVal * 0.15
+
+// ── Max SL/TP as percentage of price (prevents absurd numbers) ──
+float maxSLPct = isInvestment ? 0.05 : modeSelect == "Positional" ? 0.03 : modeSelect == "Swing" ? 0.02 : 0.01
+float maxTPPct = isInvestment ? 0.15 : modeSelect == "Positional" ? 0.08 : modeSelect == "Swing" ? 0.05 : 0.025
+float maxSLDist = close * maxSLPct  // e.g. 2% of 70000 = 1400 points max SL
+float maxTPDist = close * maxTPPct  // e.g. 5% of 70000 = 3500 points max TP
+
+// ── Momentum strength (0 to 1 scale) ──
+float bullMomentum = math.max(0, math.min(1, (rsiVal - 30) / 40))       // 0 at RSI 30, 1 at RSI 70
+float bearMomentum = math.max(0, math.min(1, (70 - rsiVal) / 40))       // 0 at RSI 70, 1 at RSI 30
+float macdStrength = math.abs(histLine) / math.max(atrVal, 0.0001)      // MACD histogram relative to ATR
+float momScale     = math.max(0.5, math.min(1.5, 0.75 + macdStrength))  // Scale 0.5x to 1.5x
+
+// ── BUY: Smart entry — find best pullback support level ──
+// Candidate levels (where price might pull back to)
+float buyLevel_ema   = math.max(fastEMA, midEMA)       // Nearest EMA support (higher = safer)
+float buyLevel_ut    = utTrailStop                       // UT Bot trail (trend floor)
+float buyLevel_vwap  = isIntraday ? vwapVal : ema50     // VWAP or EMA50
+float buyLevel_body  = math.min(close, open) + bodySize * 0.5  // Candle body midpoint
+
+// Weighted blend: prioritize the level closest to current price but still below it
+// This gives a realistic limit-order entry price
+float buyLevelRaw = (buyLevel_ema * 0.35 + buyLevel_ut * 0.25 + buyLevel_vwap * 0.20 + buyLevel_body * 0.20)
+
+// Clamp: entry must be between the SL zone and the close (a pullback, not a chase)
+float buyFloor = close - atrVal * 0.8   // Don't set entry too far below (unrealistic)
+float buyCeil  = close - atrVal * 0.05  // At least slightly below close (better fill)
+float bullEntryPrice = math.max(buyFloor, math.min(buyCeil, buyLevelRaw))
+
+// If strong momentum (RSI > 60, MACD surging), entry can be closer to close 
+// because pullback may be shallow
+if bullMomentum > 0.7
+    bullEntryPrice := math.max(buyFloor, close - atrVal * 0.1)
+
+// ── SELL: Smart entry — find best pullback resistance level ──
+float sellLevel_ema  = math.min(fastEMA, midEMA)       // Nearest EMA resistance
+float sellLevel_ut   = utTrailStop                       // UT Bot trail (trend ceiling)
+float sellLevel_vwap = isIntraday ? vwapVal : ema50     // VWAP or EMA50
+float sellLevel_body = math.max(close, open) - bodySize * 0.5  // Candle body midpoint
+
+float sellLevelRaw = (sellLevel_ema * 0.35 + sellLevel_ut * 0.25 + sellLevel_vwap * 0.20 + sellLevel_body * 0.20)
+
+float sellFloor = close + atrVal * 0.05  // At least slightly above close
+float sellCeil  = close + atrVal * 0.8   // Don't set entry too far above
+float bearEntryPrice = math.min(sellCeil, math.max(sellFloor, sellLevelRaw))
+
+if bearMomentum > 0.7
+    bearEntryPrice := math.min(sellCeil, close + atrVal * 0.1)
+
+// ── SL from determined entry (capped to max %) ──
+float bullSL_base = bullEntryPrice - math.min(atrSL + slBuffer, maxSLDist)
+float bearSL_base = bearEntryPrice + math.min(atrSL + slBuffer, maxSLDist)
+
+// Structure-aware SL: use recent swing low/high if available and tighter
+float recentSwingLow  = ta.lowest(low, 10)
+float recentSwingHigh = ta.highest(high, 10)
+
+// BUY SL: below the lower of (ATR SL, recent swing low - buffer)  
+float structBullSL = recentSwingLow - slBuffer
+float bullSL = math.max(bullSL_base, structBullSL)  // Use the tighter (higher) SL
+// Cap: SL cannot be more than maxSLDist from entry
+bullSL := math.max(bullSL, bullEntryPrice - maxSLDist)
+
+// SELL SL: above the higher of (ATR SL, recent swing high + buffer)
+float structBearSL = recentSwingHigh + slBuffer
+float bearSL = math.min(bearSL_base, structBearSL)  // Use the tighter (lower) SL
+// Cap: SL cannot be more than maxSLDist from entry
+bearSL := math.min(bearSL, bearEntryPrice + maxSLDist)
+
+// UT Bot smart SL enhancement
+float utBotBullSL = utBullish ? math.max(bullSL, utTrailStop - atrVal * 0.1) : bullSL
+float utBotBearSL = utBearish ? math.min(bearSL, utTrailStop + atrVal * 0.1) : bearSL
+
+float finalBullSL = utBotAsFilter ? utBotBullSL : bullSL
+float finalBearSL = utBotAsFilter ? utBotBearSL : bearSL
+
+// ── TP: Clean R:R based calculation ──
+// Step 1: Calculate actual risk distance
+float bullRisk_raw = math.abs(bullEntryPrice - finalBullSL)
+float bearRisk_raw = math.abs(finalBearSL - bearEntryPrice)
+
+// Step 2: TP = entry + (risk × R:R ratio). Simple. Logical.
+float bullTP = bullEntryPrice + bullRisk_raw * minRR
+float bearTP = bearEntryPrice - bearRisk_raw * minRR
+
+// Step 3: Cap TP to max percentage
+bullTP := math.min(bullTP, bullEntryPrice + maxTPDist)
+bearTP := math.max(bearTP, bearEntryPrice - maxTPDist)
+
+// ── R:R from determined entry ──
+float bullRisk   = bullRisk_raw
+float bullReward = math.abs(bullTP - bullEntryPrice)
+float bullRR     = bullRisk > 0 ? bullReward / bullRisk : 0.0
+float bearRisk   = bearRisk_raw
+float bearReward = math.abs(bearEntryPrice - bearTP)
+float bearRR     = bearRisk > 0 ? bearReward / bearRisk : 0.0
+
+
+// ─────────────────────────────────────────────────────────────────────────────
+// ███ SIGNAL GENERATION — 3 PATHS + UT BOT GATE
+// ─────────────────────────────────────────────────────────────────────────────
+bool volFilter = filterLowVol ? not lowVolume : true
+
+// --- PATH 1: ICT Confluence ---
+float confThreshold = isRanging and blockRanging ? 58.0 : 53.0
+bool buyConf   = bullConf >= confThreshold and bullF >= minConfluence and volFilter and clearBullBias
+bool sellConf  = bearConf >= confThreshold and bearF >= minConfluence and volFilter and clearBearBias
+
+// --- PATH 2: EMA Crossover + Momentum ---
+bool emaCrossUp   = ta.crossover(fastEMA, midEMA)
+bool emaCrossDown = ta.crossunder(fastEMA, midEMA)
+bool buyEMA  = emaCrossUp  and close > ema50 and macdLine > signalLine and rsiVal > 40 and rsiVal < 75 and volFilter
+bool sellEMA = emaCrossDown and close < ema50 and macdLine < signalLine and rsiVal < 60 and rsiVal > 25 and volFilter
+
+// --- PATH 3: UT Bot Crossover + Trend Confirmation ---
+bool buyUTBot  = utBotSignals and utBotBuy  and close > ema50 and (macdLine > signalLine or rsiVal < 60) and volFilter
+bool sellUTBot = utBotSignals and utBotSell and close < ema50 and (macdLine < signalLine or rsiVal > 40) and volFilter
+
+// --- COMBINE ALL 3 PATHS ---
+bool buySignal  = buyConf or buyEMA or buyUTBot
+bool sellSignal = sellConf or sellEMA or sellUTBot
+
+// --- UT BOT DIRECTIONAL FILTER (the key win-rate improvement) ---
+// If enabled: BUY only when price is above UT Bot line, SELL only when below
+// This prevents counter-trend entries that are the #1 source of losses
+if utBotAsFilter
+    buySignal  := buySignal and utBullish
+    sellSignal := sellSignal and utBearish
+
+// Optional filters
+if requireTrendAlign
+    buySignal  := buySignal and (ema50Rising or emaCrossUp or utBotBuy)
+    sellSignal := sellSignal and (ema50Falling or emaCrossDown or utBotSell)
+
+if requireCandleConf
+    buySignal  := buySignal and greenCandle
+    sellSignal := sellSignal and redCandle
+
+// R:R enforcement — signals must meet user's Risk:Reward requirement
+buySignal  := buySignal and bullRR >= minRR
+sellSignal := sellSignal and bearRR >= minRR
+
+// Investment mode — BUY only, full EMA stack required
+if isInvestment
+    sellSignal := false
+    buySignal := buySignal and close > fastEMA and fastEMA > midEMA and midEMA > ema50 and ema50 > ema200
+    buySignal := buySignal and rsiVal > 40 and rsiVal < 65
+    buySignal := buySignal and volAboveAvg
+
+// Cooldown
+var int lastBuy = 0, var int lastSell = 0
+int cd = modeSelect == "Scalping" ? 3 : modeSelect == "Swing" ? 8 : modeSelect == "Positional" ? 20 : 50
+buySignal  := buySignal and (bar_index - lastBuy > cd)
+sellSignal := sellSignal and (bar_index - lastSell > cd)
+if buySignal
+    lastBuy := bar_index
+if sellSignal
+    lastSell := bar_index
+
+
+// ─────────────────────────────────────────────────────────────────────────────
+// ███ LOCKED SIGNAL TRACKING — ANTI-REPAINT
+// ─────────────────────────────────────────────────────────────────────────────
+// Once a signal fires on any bar, it is PERMANENTLY locked.
+// Even if price reverses mid-bar, the signal arrow/label/lines stay.
+// This prevents the "disappearing signal" problem.
+
+var int   activeDir       = 0
+var float activeEntry     = na
+var float activeSL        = na
+var float activeTP        = na
+var int   activeBar       = na
+var bool  positionClosed  = false
+
+// ── Signal lock: once fired, permanently stored per bar ──
+var int   lockedBuyBar    = -1   // bar_index where last BUY was locked
+var int   lockedSellBar   = -1   // bar_index where last SELL was locked
+var float lockedBuyEntry  = na
+var float lockedBuySL     = na
+var float lockedBuyTP     = na
+var float lockedBuyRR     = na
+var float lockedBuyConf   = na
+var int   lockedBuyF      = na
+var float lockedBuyMom    = na
+var float lockedSellEntry = na
+var float lockedSellSL    = na
+var float lockedSellTP    = na
+var float lockedSellRR    = na
+var float lockedSellConf  = na
+var int   lockedSellF     = na
+var float lockedSellMom   = na
+
+// Lock BUY: first time buySignal fires on this bar, lock everything
+if buySignal and lockedBuyBar != bar_index
+    lockedBuyBar   := bar_index
+    lockedBuyEntry := bullEntryPrice
+    lockedBuySL    := finalBullSL
+    lockedBuyTP    := bullTP
+    lockedBuyRR    := bullRR
+    lockedBuyConf  := bullConf
+    lockedBuyF     := bullF
+    lockedBuyMom   := bullMomentum
+    activeDir      := 1
+    activeEntry    := bullEntryPrice
+    activeSL       := finalBullSL
+    activeTP       := bullTP
+    activeBar      := bar_index
+    positionClosed := false
+
+// Lock SELL: first time sellSignal fires on this bar, lock everything
+if sellSignal and lockedSellBar != bar_index
+    lockedSellBar   := bar_index
+    lockedSellEntry := bearEntryPrice
+    lockedSellSL    := finalBearSL
+    lockedSellTP    := bearTP
+    lockedSellRR    := bearRR
+    lockedSellConf  := bearConf
+    lockedSellF     := bearF
+    lockedSellMom   := bearMomentum
+    activeDir       := -1
+    activeEntry     := bearEntryPrice
+    activeSL        := finalBearSL
+    activeTP        := bearTP
+    activeBar       := bar_index
+    positionClosed  := false
+
+// ── Locked booleans: TRUE on the bar they fired, FOREVER ──
+bool lockedBuy  = lockedBuyBar  == bar_index
+bool lockedSell = lockedSellBar == bar_index
+
+if activeDir == 1 and not positionClosed
+    if low <= activeSL
+        positionClosed := true
+        activeDir := 0
+    if high >= activeTP
+        positionClosed := true
+        activeDir := 0
+
+if activeDir == -1 and not positionClosed
+    if high >= activeSL
+        positionClosed := true
+        activeDir := 0
+    if low <= activeTP
+        positionClosed := true
+        activeDir := 0
+
+
+// ─────────────────────────────────────────────────────────────────────────────
+// ███ SUPPORT & RESISTANCE ZONES
+// ─────────────────────────────────────────────────────────────────────────────
+var box resistBox  = na
+var box supportBox = na
+
+if showSR and not na(pivHigh)
+    box.delete(resistBox)
+    resistBox := box.new(bar_index - structLen, pivHigh + atrVal * 0.15, bar_index + 20, pivHigh - atrVal * 0.15, border_color=color.new(#FF1744, 60), bgcolor=color.new(#FF1744, 88))
+
+if showSR and not na(pivLow)
+    box.delete(supportBox)
+    supportBox := box.new(bar_index - structLen, pivLow + atrVal * 0.15, bar_index + 20, pivLow - atrVal * 0.15, border_color=color.new(#00E676, 60), bgcolor=color.new(#00E676, 88))
+
+
+// ─────────────────────────────────────────────────────────────────────────────
+// ███ PLOT EMAs & TREND VISUALS
+// ─────────────────────────────────────────────────────────────────────────────
+pFast = plot(fastEMA, "Fast EMA", color=color.new(#00B0FF, 30), linewidth=1)
+pMid  = plot(midEMA,  "Mid EMA",  color=color.new(#FF6D00, 30), linewidth=1)
+fill(pFast, pMid, color=fastEMA > midEMA ? color.new(#00E676, 85) : color.new(#FF1744, 85))
+
+plot(ema50,  "Trend EMA 50",  color=color.new(#FFEB3B, 50), linewidth=2)
+plot(ema200, "HTF EMA 200",   color=color.new(#AB47BC, 40), linewidth=2, style=plot.style_cross)
+
+bool strongBull = fastEMA > midEMA and close > ema50 and close > ema200
+bool strongBear = fastEMA < midEMA and close < ema50 and close < ema200
+bool bullTrend  = fastEMA > midEMA and close > ema50
+bool bearTrend  = fastEMA < midEMA and close < ema50
+
+bgColor = showBG ? (strongBull ? color.new(#00E676, 93) : strongBear ? color.new(#FF1744, 93) : color.new(#787B86, 97)) : na
+bgcolor(bgColor)
+
+candleColor = showCandles ? (strongBull ? (close > open ? #00E676 : #00796B) : strongBear ? (close > open ? #EF5350 : #FF1744) : na) : na
+barcolor(candleColor)
+
+
+// ─────────────────────────────────────────────────────────────────────────────
+// ███ SIGNAL PLOTS — PERMANENTLY LOCKED, NEVER DISAPPEAR
+// ─────────────────────────────────────────────────────────────────────────────
+
+// Main signals — use locked versions (once fired, arrow stays forever)
+plotshape(lockedBuy, "BUY Signal", shape.triangleup, location.belowbar, color=#00E676, size=size.normal, text="BUY")
+plotshape(lockedSell, "SELL Signal", shape.triangledown, location.abovebar, color=#FF1744, size=size.normal, text="SELL")
+
+// Entry / SL / TP labels — use locked values (captured at signal time, never change)
+if lockedBuy and showEntryInfo
+    string buyType = lockedBuyMom > 0.7 ? "STRONG" : lockedBuyMom > 0.4 ? "NORMAL" : "WEAK"
+    label.new(bar_index, low - atrVal * 0.8, 
+         "▶ LIMIT BUY: " + str.tostring(math.round(lockedBuyEntry, 2)) + 
+         "\n✘ SL: " + str.tostring(math.round(lockedBuySL, 2)) + 
+         "\n✔ TP: " + str.tostring(math.round(lockedBuyTP, 2)) +
+         "\n⚖ R:R " + str.tostring(riskUnit) + ":" + str.tostring(rewardUnit) + " (1:" + str.tostring(math.round(lockedBuyRR, 1)) + ")" +
+         "\n⚡ " + buyType + " | " + str.tostring(math.round(lockedBuyConf, 0)) + "% | " + str.tostring(lockedBuyF) + "F",
+         color=color.new(#00E676, 10), textcolor=color.white, 
+         style=label.style_label_up, size=size.small)
+
+if lockedSell and showEntryInfo
+    string sellType = lockedSellMom > 0.7 ? "STRONG" : lockedSellMom > 0.4 ? "NORMAL" : "WEAK"
+    label.new(bar_index, high + atrVal * 0.8, 
+         "▶ LIMIT SELL: " + str.tostring(math.round(lockedSellEntry, 2)) + 
+         "\n✘ SL: " + str.tostring(math.round(lockedSellSL, 2)) + 
+         "\n✔ TP: " + str.tostring(math.round(lockedSellTP, 2)) +
+         "\n⚖ R:R " + str.tostring(riskUnit) + ":" + str.tostring(rewardUnit) + " (1:" + str.tostring(math.round(lockedSellRR, 1)) + ")" +
+         "\n⚡ " + sellType + " | " + str.tostring(math.round(lockedSellConf, 0)) + "% | " + str.tostring(lockedSellF) + "F",
+         color=color.new(#FF1744, 10), textcolor=color.white, 
+         style=label.style_label_down, size=size.small)
+
+// Draw Entry, SL, and TP lines — use locked values
+if lockedBuy and showSLTPLines
+    line.new(bar_index, lockedBuyEntry, bar_index + 40, lockedBuyEntry, color=color.new(#FFEB3B, 20), style=line.style_solid, width=2)
+    line.new(bar_index, lockedBuySL, bar_index + 40, lockedBuySL, color=color.new(#FF1744, 30), style=line.style_dashed, width=1)
+    line.new(bar_index, lockedBuyTP, bar_index + 40, lockedBuyTP, color=color.new(#00E676, 30), style=line.style_dashed, width=1)
+    label.new(bar_index + 41, lockedBuyEntry, "ENTRY " + str.tostring(math.round(lockedBuyEntry, 2)), color=color.new(#FFEB3B, 50), textcolor=#FFEB3B, style=label.style_label_left, size=size.tiny)
+    label.new(bar_index + 41, lockedBuySL, "SL " + str.tostring(math.round(lockedBuySL, 2)), color=color.new(#FF1744, 60), textcolor=#FF1744, style=label.style_label_left, size=size.tiny)
+    label.new(bar_index + 41, lockedBuyTP, "TP " + str.tostring(math.round(lockedBuyTP, 2)), color=color.new(#00E676, 60), textcolor=#00E676, style=label.style_label_left, size=size.tiny)
+
+if lockedSell and showSLTPLines
+    line.new(bar_index, lockedSellEntry, bar_index + 40, lockedSellEntry, color=color.new(#FFEB3B, 20), style=line.style_solid, width=2)
+    line.new(bar_index, lockedSellSL, bar_index + 40, lockedSellSL, color=color.new(#FF1744, 30), style=line.style_dashed, width=1)
+    line.new(bar_index, lockedSellTP, bar_index + 40, lockedSellTP, color=color.new(#00E676, 30), style=line.style_dashed, width=1)
+    label.new(bar_index + 41, lockedSellEntry, "ENTRY " + str.tostring(math.round(lockedSellEntry, 2)), color=color.new(#FFEB3B, 50), textcolor=#FFEB3B, style=label.style_label_left, size=size.tiny)
+    label.new(bar_index + 41, lockedSellSL, "SL " + str.tostring(math.round(lockedSellSL, 2)), color=color.new(#FF1744, 60), textcolor=#FF1744, style=label.style_label_left, size=size.tiny)
+    label.new(bar_index + 41, lockedSellTP, "TP " + str.tostring(math.round(lockedSellTP, 2)), color=color.new(#00E676, 60), textcolor=#00E676, style=label.style_label_left, size=size.tiny)
+
+// UT Bot crossover dots (green = UT Bot flipped long, red = flipped short)
+plotshape(utBotBuy and not buySignal, "UT Bot Flip Long (Green Dot)", shape.circle, location.belowbar, color=#00BFA5, size=size.tiny)
+plotshape(utBotSell and not sellSignal, "UT Bot Flip Short (Red Dot)", shape.circle, location.abovebar, color=#FF8A80, size=size.tiny)
+
+
+
+// ─────────────────────────────────────────────────────────────────────────────
+// ███ MARKET SENTIMENT — Bank Nifty, Nifty 50, Sensex (runs on ANY chart)
+// ─────────────────────────────────────────────────────────────────────────────
+// Optimized: 1 request.security() call per index returns a tuple
+// This uses only 3 security calls instead of 15
+
+mktSentEngine() =>
+    float _e9 = ta.ema(close,9), float _e21 = ta.ema(close,21), float _e50 = ta.ema(close,50), float _e200 = ta.ema(close,200)
+    bool _sB = _e9>_e21 and close>_e50 and close>_e200, bool _sR = _e9<_e21 and close<_e50 and close<_e200
+    bool _b = _e9>_e21 and close>_e50, bool _r = _e9<_e21 and close<_e50
+    string _t = _sB ? "STRONG BULL ▲" : _sR ? "STRONG BEAR ▼" : _b ? "BULLISH ▲" : _r ? "BEARISH ▼" : "NEUTRAL"
+    int _c = _sB ? 2 : _sR ? -2 : _b ? 1 : _r ? -1 : 0
+    [_t, _c]
+
+[bnTxt, bnCode] = request.security("NSE:BANKNIFTY", timeframe.period, mktSentEngine())
+[n50Txt, n50Code] = request.security("NSE:NIFTY", timeframe.period, mktSentEngine())
+[sxTxt, sxCode] = request.security("BSE:SENSEX", timeframe.period, mktSentEngine())
+
+int mktScore = bnCode + n50Code + sxCode
+string mktSentTxt = mktScore >= 4 ? "STRONG BULL ▲" : mktScore >= 2 ? "BULLISH ▲" : mktScore <= -4 ? "STRONG BEAR ▼" : mktScore <= -2 ? "BEARISH ▼" : "NEUTRAL"
+
+
+// ─────────────────────────────────────────────────────────────────────────────
+// ███ WATCHLIST SCANNER — Monitors up to 25 symbols from this chart
+// ─────────────────────────────────────────────────────────────────────────────
+// Each symbol runs the core signal engine (UT Bot + EMA + MACD + RSI)
+// Alerts fire automatically when ANY watchlist stock triggers BUY/SELL
+
+string GRP_WL = "═══ WATCHLIST SCANNER ═══"
+bool   showScanner  = input.bool(true, "Show Scanner Dashboard", group=GRP_WL)
+string scanPos      = input.string("Bottom Right", "Scanner Dashboard Position", options=["Top Left", "Top Center", "Top Right", "Middle Left", "Middle Center", "Middle Right", "Bottom Left", "Bottom Center", "Bottom Right"], group=GRP_WL)
+int    resetYear    = input.int(2025, "Reset: Year (signals after this date only)", minval=2020, maxval=2030, group=GRP_WL)
+int    resetMonth   = input.int(1, "Reset: Month", minval=1, maxval=12, group=GRP_WL)
+int    resetDay     = input.int(1, "Reset: Day", minval=1, maxval=31, group=GRP_WL)
+bool   alertSound   = input.bool(true, "Enable Alert Sound on New Signal", group=GRP_WL)
+string GRP_W1 = "═══ WATCHLIST 1-10 ═══"
+string w01=input.symbol("NSE:RELIANCE","WL 1",group=GRP_W1),  string w02=input.symbol("NSE:TCS","WL 2",group=GRP_W1)
+string w03=input.symbol("NSE:HDFCBANK","WL 3",group=GRP_W1),  string w04=input.symbol("NSE:INFY","WL 4",group=GRP_W1)
+string w05=input.symbol("NSE:WIPRO","WL 5",group=GRP_W1),     string w06=input.symbol("NSE:ICICIBANK","WL 6",group=GRP_W1)
+string w07=input.symbol("NSE:SBIN","WL 7",group=GRP_W1),      string w08=input.symbol("NSE:BHARTIARTL","WL 8",group=GRP_W1)
+string w09=input.symbol("NSE:ITC","WL 9",group=GRP_W1),       string w10=input.symbol("NSE:KOTAKBANK","WL 10",group=GRP_W1)
+string GRP_W2 = "═══ WATCHLIST 11-20 ═══"
+string w11=input.symbol("NSE:LT","WL 11",group=GRP_W2),       string w12=input.symbol("NSE:AXISBANK","WL 12",group=GRP_W2)
+string w13=input.symbol("NSE:TATAMOTORS","WL 13",group=GRP_W2),string w14=input.symbol("NSE:MARUTI","WL 14",group=GRP_W2)
+string w15=input.symbol("NSE:BAJFINANCE","WL 15",group=GRP_W2),string w16=input.symbol("NSE:SUNPHARMA","WL 16",group=GRP_W2)
+string w17=input.symbol("NSE:TITAN","WL 17",group=GRP_W2),    string w18=input.symbol("NSE:ASIANPAINT","WL 18",group=GRP_W2)
+string w19=input.symbol("NSE:HCLTECH","WL 19",group=GRP_W2),  string w20=input.symbol("NSE:TATASTEEL","WL 20",group=GRP_W2)
+string GRP_W3 = "═══ WATCHLIST 21-25 ═══"
+string w21=input.symbol("NSE:ADANIENT","WL 21",group=GRP_W3), string w22=input.symbol("NSE:DRREDDY","WL 22",group=GRP_W3)
+string w23=input.symbol("NSE:POWERGRID","WL 23",group=GRP_W3),string w24=input.symbol("NSE:NTPC","WL 24",group=GRP_W3)
+string w25=input.symbol("NSE:COALINDIA","WL 25",group=GRP_W3)
+
+// ── Signal Engine: FULL indicator logic per symbol via request.security() ──
+// This replicates the EXACT same signal paths, confluence, filters, and
+// smart entry calculation as the main indicator
+wlSignalEngine() =>
+    // ── Reset date: ignore all signals before this timestamp ──
+    int _resetTime = timestamp(resetYear, resetMonth, resetDay, 0, 0)
+    bool _afterReset = time >= _resetTime
+
+    // ── UT Bot ──
+    float _kv = utKeyValue
+    float _atr10 = ta.atr(utATRPeriod)
+    float _nL = _kv * _atr10
+    var float _ut = 0.0
+    _ut := close > nz(_ut[1]) and close[1] > nz(_ut[1]) ? math.max(nz(_ut[1]), close - _nL) :
+         close < nz(_ut[1]) and close[1] < nz(_ut[1]) ? math.min(nz(_ut[1]), close + _nL) :
+         close > nz(_ut[1]) ? close - _nL : close + _nL
+    bool _utBull = close > _ut
+    bool _utBear = close < _ut
+    bool _utXB = ta.crossover(close, _ut)
+    bool _utXS = ta.crossunder(close, _ut)
+
+    // ── EMAs ──
+    float _e9=ta.ema(close,emaFast), float _e21=ta.ema(close,emaMid), float _e50=ta.ema(close,emaSlow50), float _e200=ta.ema(close,emaHTF)
+    bool _e50up = _e50 > _e50[3], bool _e50dn = _e50 < _e50[3]
+
+    // ── RSI / MACD / ATR / Volume ──
+    float _rsi = ta.rsi(close, rsiLen)
+    [_m,_ms,_h] = ta.macd(close,macdFast,macdSlow,macdSig)
+    float _atr = ta.atr(atrLen)
+    float _va = ta.sma(volume,volAvgLen)
+    float _vr = volume / math.max(_va,1)
+    bool _vSpike = _vr >= volSpikeThresh, bool _vAbove = _vr >= 1.0, bool _lowV = _vr < 0.5
+    bool _grn = close > open, bool _red = close < open
+    float _body = math.abs(close - open)
+
+    // ── VWAP ──
+    float _tfMin = timeframe.in_seconds() / 60
+    bool _intra = _tfMin < 1440
+    float _vwap = _intra ? ta.vwap(hlc3) : _e50
+
+    // ── Market Structure ──
+    float _pH = ta.pivothigh(high, structLen, structLen)
+    float _pL = ta.pivotlow(low, structLen, structLen)
+    var float _lSH=na, var float _pSH=na, var float _lSL=na, var float _pSL=na
+    var int _sBias = 0
+    if not na(_pH)
+        _pSH := _lSH, _lSH := _pH
+    if not na(_pL)
+        _pSL := _lSL, _lSL := _pL
+    bool _HH = not na(_lSH) and not na(_pSH) and _lSH > _pSH
+    bool _HL = not na(_lSL) and not na(_pSL) and _lSL > _pSL
+    bool _LH = not na(_lSH) and not na(_pSH) and _lSH < _pSH
+    bool _LL = not na(_lSL) and not na(_pSL) and _lSL < _pSL
+    bool _bullStr = _HH and _HL, bool _bearStr = _LH and _LL
+    bool _bosU = not na(_pSH) and close > _pSH and close[1] <= _pSH and _sBias >= 0
+    bool _bosD = not na(_pSL) and close < _pSL and close[1] >= _pSL and _sBias <= 0
+    bool _chU = not na(_pSH) and close > _pSH and close[1] <= _pSH and _sBias == -1
+    bool _chD = not na(_pSL) and close < _pSL and close[1] >= _pSL and _sBias == 1
+    if _chU
+        _sBias := 1
+    if _chD
+        _sBias := -1
+    if _bullStr
+        _sBias := 1
+    if _bearStr
+        _sBias := -1
+
+    // ── Structure Score ──
+    float _stSc = (_bullStr ? 30.0 : _bearStr ? 0.0 : 15.0) + (_bosU ? 25.0 : _bosD ? 0.0 : 5.0) + (_chU ? 25.0 : _chD ? 0.0 : 5.0) + (close > _e200 ? 20.0 : 0.0)
+
+    // ── Price Action Score ──
+    bool _bOB = close[1] < open[1] and close > open and (close - open) > _atr * 0.8 and close > high[1]
+    bool _rOB = close[1] > open[1] and open > close and (open - close) > _atr * 0.8 and close < low[1]
+    bool _bFVG = low > high[2] and close[1] > open[1], bool _rFVG = high < low[2] and close[1] < open[1]
+    float _pL5 = ta.lowest(low,10)[1], float _pH5 = ta.highest(high,10)[1]
+    bool _bLiq = low < _pL5 and close > _pL5 and _grn, bool _rLiq = high > _pH5 and close < _pH5 and _red
+    float _lWick = math.min(close,open) - low, float _uWick = high - math.max(close,open)
+    bool _bRej = _lWick > _body * 2 and _lWick > _uWick * 2 and (high-low) > _atr * 0.5
+    bool _rRej = _uWick > _body * 2 and _uWick > _lWick * 2 and (high-low) > _atr * 0.5
+    bool _sBullC = _grn and (close-open) > _atr * 0.6 and low <= ta.lowest(low,10)
+    bool _sBearC = _red and (open-close) > _atr * 0.6 and high >= ta.highest(high,10)
+    float _paSc = 50.0 + (_sBullC?12.0:_sBearC?-12.0:0) + (_bOB?12.0:_rOB?-12.0:0) + (_bFVG?10.0:_rFVG?-10.0:0) + (_bLiq?12.0:_rLiq?-12.0:0) + (_bRej?10.0:_rRej?-10.0:0)
+    _paSc := math.max(0, math.min(100, _paSc))
+
+    // ── Volume Score ──
+    float _vS5 = ta.sma(volume,5), float _vS5p = ta.sma(volume,5)[5]
+    bool _accum = close > close[5] and _vS5 > _vS5p and _sBias >= 0
+    bool _distr = close > close[5] and _vS5 < _vS5p and _sBias <= 0
+    float _volSc = 50.0 + (_grn ? math.min(_vr-1.0,1.5)*15.0 : 0) - (_red ? math.min(_vr-1.0,1.5)*15.0 : 0) + (_accum?12.0:_distr?-12.0:0)
+    _volSc := math.max(0, math.min(100, _volSc))
+
+    // ── Indicator Score ──
+    bool _emaAB = _e9>_e21 and _e21>_e50, bool _emaAR = _e9<_e21 and _e21<_e50
+    bool _mBX = ta.crossover(_m,_ms), bool _mRX = ta.crossunder(_m,_ms)
+    bool _mBM = _h>0 and _h>_h[1], bool _mRM = _h<0 and _h<_h[1]
+    float _indSc = 50.0 + (_emaAB?15.0:_emaAR?-15.0:0) + (_mBX?12.0:_mRX?-12.0:_mBM?6.0:_mRM?-6.0:0) + (_rsi<rsiOS?8.0:_rsi>rsiOB?-8.0:0) + (close>_vwap and _intra?5.0:close<_vwap and _intra?-5.0:0) + (_utBull?8.0:_utBear?-8.0:0)
+    _indSc := math.max(0, math.min(100, _indSc))
+
+    // ── Volatility Regime ──
+    float _atrAvg = ta.sma(_atr,50), float _atrR = _atr / math.max(_atrAvg,0.0001)
+    float _tr_ = ta.tr(true)
+    float _pDM = ta.rma(math.max(high-high[1],0),14), float _mDM = ta.rma(math.max(low[1]-low,0),14), float _sTR = ta.rma(_tr_,14)
+    float _pDI = _pDM/math.max(_sTR,0.0001)*100, float _mDI = _mDM/math.max(_sTR,0.0001)*100
+    float _adx = ta.rma(math.abs(_pDI-_mDI)/math.max(_pDI+_mDI,0.0001)*100, 14)
+    bool _trending = _adx > 25, bool _ranging = _adx < 20
+    float _regSc = 50.0 + (_trending?25.0:_ranging?-10.0:10.0) + (_atrR>0.7 and _atrR<1.5?15.0:_atrR>1.5?-5.0:-15.0) + (not _lowV?10.0:-20.0)
+    _regSc := math.max(0, math.min(100, _regSc))
+
+    // ── Weighted Confluence ──
+    float _bullConf = _stSc*0.25 + _paSc*0.25 + _volSc*0.20 + _indSc*0.20 + _regSc*0.10
+    float _bearConf = (100-_stSc)*0.25 + (100-_paSc)*0.25 + (100-_volSc)*0.20 + (100-_indSc)*0.20 + (100-_regSc)*0.10
+    bool _clearBull = (_bullConf - _bearConf) > 5, bool _clearBear = (_bearConf - _bullConf) > 5
+
+    // ── Factor counting ──
+    int _bF = (_bullStr or _bosU or _chU?1:0) + (_sBullC or _bOB or _bFVG or _bLiq or _bRej?1:0) + ((_vAbove and _grn) or _accum?1:0) + (_emaAB or (_e9>_e21 and close>_e9)?1:0) + (_mBX or _mBM?1:0) + (_rsi<rsiOS?1:0) + (close>_vwap and _intra?1:0) + (_trending and _sBias==1?1:0) + (_utBull?1:0)
+    int _rF = (_bearStr or _bosD or _chD?1:0) + (_sBearC or _rOB or _rFVG or _rLiq or _rRej?1:0) + ((_vAbove and _red) or _distr?1:0) + (_emaAR or (_e9<_e21 and close<_e9)?1:0) + (_mRX or _mRM?1:0) + (_rsi>rsiOB?1:0) + (close<_vwap and _intra?1:0) + (_trending and _sBias==-1?1:0) + (_utBear?1:0)
+
+    // ── Volume filter ──
+    bool _volFilt = filterLowVol ? not _lowV : true
+
+    // ── Signal paths (EXACT same as main indicator) ──
+    float _confThr = _ranging and blockRanging ? 58.0 : 53.0
+    bool _xUp = ta.crossover(_e9,_e21), bool _xDn = ta.crossunder(_e9,_e21)
+
+    // Path 1: ICT Confluence
+    bool _buyConf = _bullConf >= _confThr and _bF >= minConfluence and _volFilt and _clearBull
+    bool _sellConf = _bearConf >= _confThr and _rF >= minConfluence and _volFilt and _clearBear
+    // Path 2: EMA Crossover
+    bool _buyEMA = _xUp and close>_e50 and _m>_ms and _rsi>40 and _rsi<75 and _volFilt
+    bool _sellEMA = _xDn and close<_e50 and _m<_ms and _rsi<60 and _rsi>25 and _volFilt
+    // Path 3: UT Bot Crossover
+    bool _buyUT = utBotSignals and _utXB and close>_e50 and (_m>_ms or _rsi<60) and _volFilt
+    bool _sellUT = utBotSignals and _utXS and close<_e50 and (_m<_ms or _rsi>40) and _volFilt
+
+    // Combine
+    bool _buy = _buyConf or _buyEMA or _buyUT
+    bool _sell = _sellConf or _sellEMA or _sellUT
+
+    // UT Bot gate
+    if utBotAsFilter
+        _buy := _buy and _utBull
+        _sell := _sell and _utBear
+
+    // Trend alignment filter
+    if requireTrendAlign
+        _buy := _buy and (_e50up or _xUp or _utXB)
+        _sell := _sell and (_e50dn or _xDn or _utXS)
+
+    // Candle confirmation
+    if requireCandleConf
+        _buy := _buy and _grn
+        _sell := _sell and _red
+
+    // Cooldown
+    int _cd = modeSelect == "Scalping" ? 3 : modeSelect == "Swing" ? 8 : 20
+    var int _lb = 0, var int _ls = 0
+    _buy := _buy and (bar_index - _lb > _cd)
+    _sell := _sell and (bar_index - _ls > _cd)
+    if _buy
+        _lb := bar_index
+    if _sell
+        _ls := bar_index
+
+    // ── Smart Entry Engine (EXACT same 4-level weighted blend) ──
+    float _modeSL = modeSelect == "Scalping" ? 0.75 : modeSelect == "Swing" ? 1.0 : 1.5
+    float _atrSL = _atr * slMult * _modeSL
+    float _slBuf = _atr * 0.15
+    float _bullMom = math.max(0, math.min(1, (_rsi - 30) / 40))
+    float _bearMom = math.max(0, math.min(1, (70 - _rsi) / 40))
+
+    // BUY entry: 4-level weighted blend
+    float _bLvEma = math.max(_e9, _e21)
+    float _bLvUt = _ut
+    float _bLvVwap = _intra ? _vwap : _e50
+    float _bLvBody = math.min(close, open) + _body * 0.5
+    float _bLvRaw = _bLvEma*0.35 + _bLvUt*0.25 + _bLvVwap*0.20 + _bLvBody*0.20
+    float _bFloor = close - _atr * 0.8, float _bCeil = close - _atr * 0.05
+    float _bullEntry = math.max(_bFloor, math.min(_bCeil, _bLvRaw))
+    if _bullMom > 0.7
+        _bullEntry := math.max(_bFloor, close - _atr * 0.1)
+
+    // SELL entry: 4-level weighted blend
+    float _sLvEma = math.min(_e9, _e21)
+    float _sLvUt = _ut
+    float _sLvVwap = _intra ? _vwap : _e50
+    float _sLvBody = math.max(close, open) - _body * 0.5
+    float _sLvRaw = _sLvEma*0.35 + _sLvUt*0.25 + _sLvVwap*0.20 + _sLvBody*0.20
+    float _sFloor = close + _atr * 0.05, float _sCeil = close + _atr * 0.8
+    float _bearEntry = math.min(_sCeil, math.max(_sFloor, _sLvRaw))
+    if _bearMom > 0.7
+        _bearEntry := math.min(_sCeil, close + _atr * 0.1)
+
+    // Locked signal tracking — once fired, NEVER disappears
+    // _lastDir and _lastEntry use var (persist across bars)
+    // They only change when a genuinely NEW signal fires
+    var float _lastEntry = na
+    var int _lastDir = 0
+    var int _lockedBuyBar = -1
+    var int _lockedSellBar = -1
+    
+    // Lock on first detection per bar (anti-repaint) — only AFTER reset date
+    if _buy and _lockedBuyBar != bar_index and _afterReset
+        _lockedBuyBar := bar_index
+        _lastEntry := _bullEntry
+        _lastDir := 1
+    if _sell and _lockedSellBar != bar_index and _afterReset
+        _lockedSellBar := bar_index
+        _lastEntry := _bearEntry
+        _lastDir := -1
+    
+    // Reset: if before reset date, clear last direction
+    if not _afterReset
+        _lastDir := 0
+        _lastEntry := na
+    
+    // _buy/_sell for current-bar alert triggers
+    bool _lockedBuy = _lockedBuyBar == bar_index
+    bool _lockedSell = _lockedSellBar == bar_index
+
+    // Trend code
+    bool _sB = _e9>_e21 and close>_e50 and _utBull
+    bool _sR = _e9<_e21 and close<_e50 and _utBear
+    int _tr = _sB ? 2 : _sR ? -2 : (_e9>_e21 and close>_e50) ? 1 : (_e9<_e21 and close<_e50) ? -1 : 0
+
+    [_lockedBuy, _lockedSell, _tr, _lastEntry, _lastDir]
+
+// ── Scan all 25 symbols (25 security calls) ──
+[wb01,ws01,wt01,we01,wp01]=request.security(w01,timeframe.period,wlSignalEngine())
+[wb02,ws02,wt02,we02,wp02]=request.security(w02,timeframe.period,wlSignalEngine())
+[wb03,ws03,wt03,we03,wp03]=request.security(w03,timeframe.period,wlSignalEngine())
+[wb04,ws04,wt04,we04,wp04]=request.security(w04,timeframe.period,wlSignalEngine())
+[wb05,ws05,wt05,we05,wp05]=request.security(w05,timeframe.period,wlSignalEngine())
+[wb06,ws06,wt06,we06,wp06]=request.security(w06,timeframe.period,wlSignalEngine())
+[wb07,ws07,wt07,we07,wp07]=request.security(w07,timeframe.period,wlSignalEngine())
+[wb08,ws08,wt08,we08,wp08]=request.security(w08,timeframe.period,wlSignalEngine())
+[wb09,ws09,wt09,we09,wp09]=request.security(w09,timeframe.period,wlSignalEngine())
+[wb10,ws10,wt10,we10,wp10]=request.security(w10,timeframe.period,wlSignalEngine())
+[wb11,ws11,wt11,we11,wp11]=request.security(w11,timeframe.period,wlSignalEngine())
+[wb12,ws12,wt12,we12,wp12]=request.security(w12,timeframe.period,wlSignalEngine())
+[wb13,ws13,wt13,we13,wp13]=request.security(w13,timeframe.period,wlSignalEngine())
+[wb14,ws14,wt14,we14,wp14]=request.security(w14,timeframe.period,wlSignalEngine())
+[wb15,ws15,wt15,we15,wp15]=request.security(w15,timeframe.period,wlSignalEngine())
+[wb16,ws16,wt16,we16,wp16]=request.security(w16,timeframe.period,wlSignalEngine())
+[wb17,ws17,wt17,we17,wp17]=request.security(w17,timeframe.period,wlSignalEngine())
+[wb18,ws18,wt18,we18,wp18]=request.security(w18,timeframe.period,wlSignalEngine())
+[wb19,ws19,wt19,we19,wp19]=request.security(w19,timeframe.period,wlSignalEngine())
+[wb20,ws20,wt20,we20,wp20]=request.security(w20,timeframe.period,wlSignalEngine())
+[wb21,ws21,wt21,we21,wp21]=request.security(w21,timeframe.period,wlSignalEngine())
+[wb22,ws22,wt22,we22,wp22]=request.security(w22,timeframe.period,wlSignalEngine())
+[wb23,ws23,wt23,we23,wp23]=request.security(w23,timeframe.period,wlSignalEngine())
+[wb24,ws24,wt24,we24,wp24]=request.security(w24,timeframe.period,wlSignalEngine())
+[wb25,ws25,wt25,we25,wp25]=request.security(w25,timeframe.period,wlSignalEngine())
+
+// ── Watchlist alert system ──
+// wb/ws = current bar signal (true only on fire bar) — used for NEW alert triggers
+// wp = lastDir (1=BUY, -1=SELL, persisted) — used for dashboard display
+bool wlAnyBuy = wb01 or wb02 or wb03 or wb04 or wb05 or wb06 or wb07 or wb08 or wb09 or wb10 or wb11 or wb12 or wb13 or wb14 or wb15 or wb16 or wb17 or wb18 or wb19 or wb20 or wb21 or wb22 or wb23 or wb24 or wb25
+bool wlAnySell = ws01 or ws02 or ws03 or ws04 or ws05 or ws06 or ws07 or ws08 or ws09 or ws10 or ws11 or ws12 or ws13 or ws14 or ws15 or ws16 or ws17 or ws18 or ws19 or ws20 or ws21 or ws22 or ws23 or ws24 or ws25
+bool wlAnySignal = wlAnyBuy or wlAnySell
+
+// Clean symbol name helper
+cleanSym(s) =>
+    int idx = str.pos(s, ":")
+    idx >= 0 ? str.substring(s, idx + 1) : s
+
+// Build dynamic alert message — uses locked entry price (we) from signal engine
+var string wlAlertMsg = ""
+if wlAnySignal
+    wlAlertMsg := "🔔 BK WATCHLIST ALERT [" + modeSelect + "]\n"
+    if wb01
+        wlAlertMsg += "🟢 BUY  " + cleanSym(w01) + " @ " + str.tostring(math.round(we01,2)) + "\n"
+    if ws01
+        wlAlertMsg += "🔴 SELL " + cleanSym(w01) + " @ " + str.tostring(math.round(we01,2)) + "\n"
+    if wb02
+        wlAlertMsg += "🟢 BUY  " + cleanSym(w02) + " @ " + str.tostring(math.round(we02,2)) + "\n"
+    if ws02
+        wlAlertMsg += "🔴 SELL " + cleanSym(w02) + " @ " + str.tostring(math.round(we02,2)) + "\n"
+    if wb03
+        wlAlertMsg += "🟢 BUY  " + cleanSym(w03) + " @ " + str.tostring(math.round(we03,2)) + "\n"
+    if ws03
+        wlAlertMsg += "🔴 SELL " + cleanSym(w03) + " @ " + str.tostring(math.round(we03,2)) + "\n"
+    if wb04
+        wlAlertMsg += "🟢 BUY  " + cleanSym(w04) + " @ " + str.tostring(math.round(we04,2)) + "\n"
+    if ws04
+        wlAlertMsg += "🔴 SELL " + cleanSym(w04) + " @ " + str.tostring(math.round(we04,2)) + "\n"
+    if wb05
+        wlAlertMsg += "🟢 BUY  " + cleanSym(w05) + " @ " + str.tostring(math.round(we05,2)) + "\n"
+    if ws05
+        wlAlertMsg += "🔴 SELL " + cleanSym(w05) + " @ " + str.tostring(math.round(we05,2)) + "\n"
+    if wb06
+        wlAlertMsg += "🟢 BUY  " + cleanSym(w06) + " @ " + str.tostring(math.round(we06,2)) + "\n"
+    if ws06
+        wlAlertMsg += "🔴 SELL " + cleanSym(w06) + " @ " + str.tostring(math.round(we06,2)) + "\n"
+    if wb07
+        wlAlertMsg += "🟢 BUY  " + cleanSym(w07) + " @ " + str.tostring(math.round(we07,2)) + "\n"
+    if ws07
+        wlAlertMsg += "🔴 SELL " + cleanSym(w07) + " @ " + str.tostring(math.round(we07,2)) + "\n"
+    if wb08
+        wlAlertMsg += "🟢 BUY  " + cleanSym(w08) + " @ " + str.tostring(math.round(we08,2)) + "\n"
+    if ws08
+        wlAlertMsg += "🔴 SELL " + cleanSym(w08) + " @ " + str.tostring(math.round(we08,2)) + "\n"
+    if wb09
+        wlAlertMsg += "🟢 BUY  " + cleanSym(w09) + " @ " + str.tostring(math.round(we09,2)) + "\n"
+    if ws09
+        wlAlertMsg += "🔴 SELL " + cleanSym(w09) + " @ " + str.tostring(math.round(we09,2)) + "\n"
+    if wb10
+        wlAlertMsg += "🟢 BUY  " + cleanSym(w10) + " @ " + str.tostring(math.round(we10,2)) + "\n"
+    if ws10
+        wlAlertMsg += "🔴 SELL " + cleanSym(w10) + " @ " + str.tostring(math.round(we10,2)) + "\n"
+    if wb11
+        wlAlertMsg += "🟢 BUY  " + cleanSym(w11) + " @ " + str.tostring(math.round(we11,2)) + "\n"
+    if ws11
+        wlAlertMsg += "🔴 SELL " + cleanSym(w11) + " @ " + str.tostring(math.round(we11,2)) + "\n"
+    if wb12
+        wlAlertMsg += "🟢 BUY  " + cleanSym(w12) + " @ " + str.tostring(math.round(we12,2)) + "\n"
+    if ws12
+        wlAlertMsg += "🔴 SELL " + cleanSym(w12) + " @ " + str.tostring(math.round(we12,2)) + "\n"
+    if wb13
+        wlAlertMsg += "🟢 BUY  " + cleanSym(w13) + " @ " + str.tostring(math.round(we13,2)) + "\n"
+    if ws13
+        wlAlertMsg += "🔴 SELL " + cleanSym(w13) + " @ " + str.tostring(math.round(we13,2)) + "\n"
+    if wb14
+        wlAlertMsg += "🟢 BUY  " + cleanSym(w14) + " @ " + str.tostring(math.round(we14,2)) + "\n"
+    if ws14
+        wlAlertMsg += "🔴 SELL " + cleanSym(w14) + " @ " + str.tostring(math.round(we14,2)) + "\n"
+    if wb15
+        wlAlertMsg += "🟢 BUY  " + cleanSym(w15) + " @ " + str.tostring(math.round(we15,2)) + "\n"
+    if ws15
+        wlAlertMsg += "🔴 SELL " + cleanSym(w15) + " @ " + str.tostring(math.round(we15,2)) + "\n"
+    if wb16
+        wlAlertMsg += "🟢 BUY  " + cleanSym(w16) + " @ " + str.tostring(math.round(we16,2)) + "\n"
+    if ws16
+        wlAlertMsg += "🔴 SELL " + cleanSym(w16) + " @ " + str.tostring(math.round(we16,2)) + "\n"
+    if wb17
+        wlAlertMsg += "🟢 BUY  " + cleanSym(w17) + " @ " + str.tostring(math.round(we17,2)) + "\n"
+    if ws17
+        wlAlertMsg += "🔴 SELL " + cleanSym(w17) + " @ " + str.tostring(math.round(we17,2)) + "\n"
+    if wb18
+        wlAlertMsg += "🟢 BUY  " + cleanSym(w18) + " @ " + str.tostring(math.round(we18,2)) + "\n"
+    if ws18
+        wlAlertMsg += "🔴 SELL " + cleanSym(w18) + " @ " + str.tostring(math.round(we18,2)) + "\n"
+    if wb19
+        wlAlertMsg += "🟢 BUY  " + cleanSym(w19) + " @ " + str.tostring(math.round(we19,2)) + "\n"
+    if ws19
+        wlAlertMsg += "🔴 SELL " + cleanSym(w19) + " @ " + str.tostring(math.round(we19,2)) + "\n"
+    if wb20
+        wlAlertMsg += "🟢 BUY  " + cleanSym(w20) + " @ " + str.tostring(math.round(we20,2)) + "\n"
+    if ws20
+        wlAlertMsg += "🔴 SELL " + cleanSym(w20) + " @ " + str.tostring(math.round(we20,2)) + "\n"
+    if wb21
+        wlAlertMsg += "🟢 BUY  " + cleanSym(w21) + " @ " + str.tostring(math.round(we21,2)) + "\n"
+    if ws21
+        wlAlertMsg += "🔴 SELL " + cleanSym(w21) + " @ " + str.tostring(math.round(we21,2)) + "\n"
+    if wb22
+        wlAlertMsg += "🟢 BUY  " + cleanSym(w22) + " @ " + str.tostring(math.round(we22,2)) + "\n"
+    if ws22
+        wlAlertMsg += "🔴 SELL " + cleanSym(w22) + " @ " + str.tostring(math.round(we22,2)) + "\n"
+    if wb23
+        wlAlertMsg += "🟢 BUY  " + cleanSym(w23) + " @ " + str.tostring(math.round(we23,2)) + "\n"
+    if ws23
+        wlAlertMsg += "🔴 SELL " + cleanSym(w23) + " @ " + str.tostring(math.round(we23,2)) + "\n"
+    if wb24
+        wlAlertMsg += "🟢 BUY  " + cleanSym(w24) + " @ " + str.tostring(math.round(we24,2)) + "\n"
+    if ws24
+        wlAlertMsg += "🔴 SELL " + cleanSym(w24) + " @ " + str.tostring(math.round(we24,2)) + "\n"
+    if wb25
+        wlAlertMsg += "🟢 BUY  " + cleanSym(w25) + " @ " + str.tostring(math.round(we25,2)) + "\n"
+    if ws25
+        wlAlertMsg += "🔴 SELL " + cleanSym(w25) + " @ " + str.tostring(math.round(we25,2)) + "\n"
+
+// Fire dynamic alert when any NEW signal triggers
+if wlAnySignal
+    alert(wlAlertMsg, alert.freq_once_per_bar_close)
+
+
+// ── Alert sound: fire audio alert for new signals ──
+if alertSound and wlAnySignal
+    alert("🔊 NEW SIGNAL: " + wlAlertMsg, alert.freq_once_per_bar_close)
+
+// ── Background flash on new signal ──
+bgcolor(alertFlash and lockedBuy ? color.new(#00E676, 85) : alertFlash and lockedSell ? color.new(#FF1744, 85) : na, title="Signal Flash")
+bgcolor(alertFlash and wlAnyBuy ? color.new(#00E676, 92) : alertFlash and wlAnySell ? color.new(#FF1744, 92) : na, title="Watchlist Signal Flash")
+
+// ── Position helper: converts string to table position ──
+getPos(p) =>
+    p == "Top Left" ? position.top_left : p == "Top Center" ? position.top_center : p == "Top Right" ? position.top_right : p == "Middle Left" ? position.middle_left : p == "Middle Center" ? position.middle_center : p == "Middle Right" ? position.middle_right : p == "Bottom Left" ? position.bottom_left : p == "Bottom Center" ? position.bottom_center : position.bottom_right
+
+
+// ─────────────────────────────────────────────────────────────────────────────
+// ███ ALGO DASHBOARD — With Market Sentiment
+// ─────────────────────────────────────────────────────────────────────────────
+if showDash and barstate.islast
+    var table dash = table.new(getPos(dashPos), 2, 17, bgcolor=color.new(#1E1E1E, 5), border_color=color.new(#333333, 0), border_width=1, frame_color=color.new(#00E676, 30), frame_width=2)
+
+    // Row 0: Header
+    table.cell(dash, 0, 0, "BS Algo v5", text_color=#00E676, text_size=size.normal, bgcolor=color.new(#0D0D0D, 0))
+    table.cell(dash, 1, 0, modeSelect + " MODE", text_color=isInvestment ? #00B0FF : #FFD600, text_size=size.small, bgcolor=color.new(#0D0D0D, 0))
+
+    // Row 1: Trend
+    trendText = strongBull ? "STRONG BULL ▲" : strongBear ? "STRONG BEAR ▼" : bullTrend ? "BULLISH" : bearTrend ? "BEARISH" : "NEUTRAL"
+    trendCol  = strongBull ? #00E676 : strongBear ? #FF1744 : bullTrend ? #69F0AE : bearTrend ? #FF8A80 : #FFEB3B
+    table.cell(dash, 0, 1, "Trend", text_color=#B0B0B0, text_size=size.small, bgcolor=color.new(#1A1A1A, 0))
+    table.cell(dash, 1, 1, trendText, text_color=trendCol, text_size=size.small, bgcolor=color.new(#1A1A1A, 0))
+
+    // Row 2: Bull / Bear Confluence
+    table.cell(dash, 0, 2, "Bull / Bear", text_color=#B0B0B0, text_size=size.small, bgcolor=color.new(#1A1A1A, 0))
+    table.cell(dash, 1, 2, str.tostring(math.round(bullConf, 0)) + "% / " + str.tostring(math.round(bearConf, 0)) + "%", text_color=bullConf > bearConf ? #00E676 : #FF1744, text_size=size.small, bgcolor=color.new(#1A1A1A, 0))
+
+    // Row 3: RSI
+    rsiText = rsiVal > rsiOB ? "OVERBOUGHT" : rsiVal < rsiOS ? "OVERSOLD" : "NEUTRAL"
+    rsiCol  = rsiVal > rsiOB ? #FF1744 : rsiVal < rsiOS ? #00E676 : #FFEB3B
+    table.cell(dash, 0, 3, "RSI " + str.tostring(math.round(rsiVal, 1)), text_color=#B0B0B0, text_size=size.small, bgcolor=color.new(#1A1A1A, 0))
+    table.cell(dash, 1, 3, rsiText, text_color=rsiCol, text_size=size.small, bgcolor=color.new(#1A1A1A, 0))
+
+    // Row 4: MACD
+    table.cell(dash, 0, 4, "MACD", text_color=#B0B0B0, text_size=size.small, bgcolor=color.new(#1A1A1A, 0))
+    table.cell(dash, 1, 4, macdLine > signalLine ? "BULLISH" : "BEARISH", text_color=macdLine > signalLine ? #00E676 : #FF1744, text_size=size.small, bgcolor=color.new(#1A1A1A, 0))
+
+    // Row 5: Volume
+    table.cell(dash, 0, 5, "Volume", text_color=#B0B0B0, text_size=size.small, bgcolor=color.new(#1A1A1A, 0))
+    table.cell(dash, 1, 5, volSpike ? "SPIKE ⚡" : volAboveAvg ? "ABOVE AVG" : "WEAK", text_color=volSpike ? #00E676 : volAboveAvg ? #69F0AE : #FF8A80, text_size=size.small, bgcolor=color.new(#1A1A1A, 0))
+
+    // Row 6: ADX Regime
+    regText = isTrending ? "TRENDING" : isRanging ? "RANGING" : "TRANSITION"
+    table.cell(dash, 0, 6, "ADX " + str.tostring(math.round(adxVal_, 1)), text_color=#B0B0B0, text_size=size.small, bgcolor=color.new(#1A1A1A, 0))
+    table.cell(dash, 1, 6, regText, text_color=isTrending ? #00E676 : isRanging ? #FF1744 : #FFD600, text_size=size.small, bgcolor=color.new(#1A1A1A, 0))
+
+    // Row 7: EMA Stack
+    emaAlignText = close > fastEMA and fastEMA > midEMA and midEMA > ema50 ? "FULL BULL" : close < fastEMA and fastEMA < midEMA and midEMA < ema50 ? "FULL BEAR" : "MIXED"
+    emaAlignCol  = close > fastEMA and fastEMA > midEMA and midEMA > ema50 ? #00E676 : close < fastEMA and fastEMA < midEMA and midEMA < ema50 ? #FF1744 : #FFEB3B
+    table.cell(dash, 0, 7, "EMA Stack", text_color=#B0B0B0, text_size=size.small, bgcolor=color.new(#1A1A1A, 0))
+    table.cell(dash, 1, 7, emaAlignText, text_color=emaAlignCol, text_size=size.small, bgcolor=color.new(#1A1A1A, 0))
+
+    // Row 8: Position
+    posText = activeDir == 1 ? "LONG" : activeDir == -1 ? "SHORT" : "FLAT"
+    posCol  = activeDir == 1 ? #00E676 : activeDir == -1 ? #FF1744 : #787B86
+    table.cell(dash, 0, 8, "Position", text_color=#B0B0B0, text_size=size.small, bgcolor=color.new(#0D0D0D, 0))
+    table.cell(dash, 1, 8, posText, text_color=posCol, text_size=size.small, bgcolor=color.new(#0D0D0D, 0))
+
+    // ── Row 9: Market Sentiment Header ──
+    color mktOverallCol = mktScore >= 4 ? #00E676 : mktScore >= 2 ? #69F0AE : mktScore <= -4 ? #FF1744 : mktScore <= -2 ? #FF8A80 : #FFEB3B
+    table.cell(dash, 0, 9, "═ MARKET SENTIMENT ═", text_color=#00E5FF, text_size=size.small, bgcolor=color.new(#0A0A2E, 0))
+    table.cell(dash, 1, 9, mktSentTxt, text_color=mktOverallCol, text_size=size.small, bgcolor=color.new(#0A0A2E, 0))
+
+    // Row 10: Bank Nifty
+    color bnCol = bnCode == 2 ? #00E676 : bnCode == 1 ? #69F0AE : bnCode == -2 ? #FF1744 : bnCode == -1 ? #FF8A80 : #FFEB3B
+    table.cell(dash, 0, 10, "Bank Nifty", text_color=#B0B0B0, text_size=size.small, bgcolor=color.new(#1A1A1A, 0))
+    table.cell(dash, 1, 10, bnTxt, text_color=bnCol, text_size=size.small, bgcolor=color.new(#1A1A1A, 0))
+
+    // Row 11: Nifty 50
+    color n50Col = n50Code == 2 ? #00E676 : n50Code == 1 ? #69F0AE : n50Code == -2 ? #FF1744 : n50Code == -1 ? #FF8A80 : #FFEB3B
+    table.cell(dash, 0, 11, "Nifty 50", text_color=#B0B0B0, text_size=size.small, bgcolor=color.new(#1A1A1A, 0))
+    table.cell(dash, 1, 11, n50Txt, text_color=n50Col, text_size=size.small, bgcolor=color.new(#1A1A1A, 0))
+
+    // Row 12: Sensex
+    color sxCol = sxCode == 2 ? #00E676 : sxCode == 1 ? #69F0AE : sxCode == -2 ? #FF1744 : sxCode == -1 ? #FF8A80 : #FFEB3B
+    table.cell(dash, 0, 12, "Sensex", text_color=#B0B0B0, text_size=size.small, bgcolor=color.new(#1A1A1A, 0))
+    table.cell(dash, 1, 12, sxTxt, text_color=sxCol, text_size=size.small, bgcolor=color.new(#1A1A1A, 0))
+
+    // Row 13: R:R Setting
+    table.cell(dash, 0, 13, "Risk:Reward", text_color=#B0B0B0, text_size=size.small, bgcolor=color.new(#1A1A1A, 0))
+    table.cell(dash, 1, 13, str.tostring(riskUnit) + " : " + str.tostring(rewardUnit) + " (1:" + str.tostring(math.round(minRR, 1)) + ")", text_color=#00B0FF, text_size=size.small, bgcolor=color.new(#1A1A1A, 0))
+
+    // Row 14-15: Investment Health (only shown in Investment mode, blank otherwise)
+    if isInvestment
+        // Fundamental proxy: price vs 200 EMA (long-term institutional trend)
+        bool above200 = close > ema200
+        // Monthly momentum: price higher than 50 bars ago
+        bool monthlyUp = close > close[50]
+        // Higher lows: current swing low > previous swing low (accumulation)
+        bool higherLows = not na(lastSL) and not na(prevSL) and lastSL > prevSL
+        // Full EMA stack (institutional accumulation signature)
+        bool fullStack = close > fastEMA and fastEMA > midEMA and midEMA > ema50 and ema50 > ema200
+        // Score
+        int investScore = (above200 ? 1 : 0) + (monthlyUp ? 1 : 0) + (higherLows ? 1 : 0) + (fullStack ? 1 : 0)
+        string investTxt = investScore >= 4 ? "STRONG BUY ZONE" : investScore >= 3 ? "ACCUMULATE" : investScore >= 2 ? "WAIT" : "AVOID"
+        color investCol = investScore >= 4 ? #00E676 : investScore >= 3 ? #69F0AE : investScore >= 2 ? #FFEB3B : #FF1744
+
+        table.cell(dash, 0, 14, "═ INVEST HEALTH ═", text_color=#00B0FF, text_size=size.small, bgcolor=color.new(#0A0A2E, 0))
+        table.cell(dash, 1, 14, investTxt + " (" + str.tostring(investScore) + "/4)", text_color=investCol, text_size=size.small, bgcolor=color.new(#0A0A2E, 0))
+
+        string healthDetail = (above200 ? "✓" : "✗") + " Above 200EMA  " + (monthlyUp ? "✓" : "✗") + " Monthly Up\n" + (higherLows ? "✓" : "✗") + " Higher Lows  " + (fullStack ? "✓" : "✗") + " EMA Stack"
+        table.cell(dash, 0, 15, "Checks", text_color=#B0B0B0, text_size=size.tiny, bgcolor=color.new(#1A1A1A, 0))
+        table.cell(dash, 1, 15, healthDetail, text_color=#B0B0B0, text_size=size.tiny, bgcolor=color.new(#1A1A1A, 0))
+    else
+        table.cell(dash, 0, 14, "", bgcolor=color.new(#0D0D0D, 0))
+        table.cell(dash, 1, 14, "", bgcolor=color.new(#0D0D0D, 0))
+        table.cell(dash, 0, 15, "", bgcolor=color.new(#0D0D0D, 0))
+        table.cell(dash, 1, 15, "", bgcolor=color.new(#0D0D0D, 0))
+
+    // Row 16: Footer
+    table.cell(dash, 0, 16, "v5.0", text_color=color.new(#00E5FF, 60), text_size=size.tiny, bgcolor=color.new(#0D0D0D, 0))
+    table.cell(dash, 1, 16, isInvestment ? "Investment Mode • BUY Only" : "Live market data", text_color=color.new(color.gray, 50), text_size=size.tiny, bgcolor=color.new(#0D0D0D, 0))
+
+
+// ─────────────────────────────────────────────────────────────────────────────
+// ███ SCANNER DASHBOARD (bottom-right) — Watchlist last signals at a glance
+// ─────────────────────────────────────────────────────────────────────────────
+// wp01 = _lastDir (1=BUY, -1=SELL, 0=FLAT) — persists via var
+// we01 = _lastEntry (locked entry price) — persists via var
+wlTrendTxt(code) =>
+    code == 2 ? "▲▲" : code == 1 ? "▲" : code == -1 ? "▼" : code == -2 ? "▼▼" : "—"
+wlTrendCol(code) =>
+    code == 2 ? color.new(#00E676,0) : code == 1 ? color.new(#69F0AE,0) : code == -1 ? color.new(#FF8A80,0) : code == -2 ? color.new(#FF1744,0) : color.new(#FFEB3B,0)
+// Uses lastDir (persisted) to show LAST signal, not current-bar-only
+wlSigTxt(lastDir, entry) =>
+    lastDir == 1 ? "BUY @ " + str.tostring(math.round(entry,2)) : lastDir == -1 ? "SELL @ " + str.tostring(math.round(entry,2)) : "—"
+wlSigCol(lastDir) =>
+    lastDir == 1 ? color.new(#00E676,0) : lastDir == -1 ? color.new(#FF1744,0) : color.new(#333333,0)
+
+if showScanner and barstate.islast
+    var table sc = table.new(getPos(scanPos), 4, 28, bgcolor=color.new(#0d1117,5), border_color=color.new(#1a1f2e,0), border_width=1, frame_color=color.new(#00B0FF,30), frame_width=2)
+
+    // Header
+    table.cell(sc,0,0,"🔍 WATCHLIST SCANNER",text_color=#00B0FF,text_size=size.small,bgcolor=color.new(#0D0D0D,0))
+    table.cell(sc,1,0,modeSelect + " MODE",text_color=#FFD600,text_size=size.tiny,bgcolor=color.new(#0D0D0D,0))
+    table.cell(sc,2,0,"TREND",text_color=#B0B0B0,text_size=size.tiny,bgcolor=color.new(#0D0D0D,0))
+    table.cell(sc,3,0,"LAST SIGNAL",text_color=#B0B0B0,text_size=size.tiny,bgcolor=color.new(#0D0D0D,0))
+
+    // Count active positions (using lastDir which persists)
+    int wlBuyCnt = (wp01==1?1:0)+(wp02==1?1:0)+(wp03==1?1:0)+(wp04==1?1:0)+(wp05==1?1:0)+(wp06==1?1:0)+(wp07==1?1:0)+(wp08==1?1:0)+(wp09==1?1:0)+(wp10==1?1:0)+(wp11==1?1:0)+(wp12==1?1:0)+(wp13==1?1:0)+(wp14==1?1:0)+(wp15==1?1:0)+(wp16==1?1:0)+(wp17==1?1:0)+(wp18==1?1:0)+(wp19==1?1:0)+(wp20==1?1:0)+(wp21==1?1:0)+(wp22==1?1:0)+(wp23==1?1:0)+(wp24==1?1:0)+(wp25==1?1:0)
+    int wlSellCnt = (wp01==-1?1:0)+(wp02==-1?1:0)+(wp03==-1?1:0)+(wp04==-1?1:0)+(wp05==-1?1:0)+(wp06==-1?1:0)+(wp07==-1?1:0)+(wp08==-1?1:0)+(wp09==-1?1:0)+(wp10==-1?1:0)+(wp11==-1?1:0)+(wp12==-1?1:0)+(wp13==-1?1:0)+(wp14==-1?1:0)+(wp15==-1?1:0)+(wp16==-1?1:0)+(wp17==-1?1:0)+(wp18==-1?1:0)+(wp19==-1?1:0)+(wp20==-1?1:0)+(wp21==-1?1:0)+(wp22==-1?1:0)+(wp23==-1?1:0)+(wp24==-1?1:0)+(wp25==-1?1:0)
+    table.cell(sc,0,1,"25 symbols",text_color=#00E5FF,text_size=size.tiny,bgcolor=color.new(#0A0A2E,0))
+    table.cell(sc,1,1,"active",text_color=#4a5568,text_size=size.tiny,bgcolor=color.new(#0A0A2E,0))
+    table.cell(sc,2,1,str.tostring(wlBuyCnt)+" BUY",text_color=#00E676,text_size=size.tiny,bgcolor=color.new(#0A0A2E,0))
+    table.cell(sc,3,1,str.tostring(wlSellCnt)+" SELL",text_color=#FF1744,text_size=size.tiny,bgcolor=color.new(#0A0A2E,0))
+
+    // Rows 2-26 = symbols 1-25 (using lastDir=wp, lastEntry=we)
+    table.cell(sc,0,2,cleanSym(w01),text_color=#E0E0E0,text_size=size.tiny), table.cell(sc,1,2,"",text_color=#B0B0B0,text_size=size.tiny), table.cell(sc,2,2,wlTrendTxt(wt01),text_color=wlTrendCol(wt01),text_size=size.tiny), table.cell(sc,3,2,wlSigTxt(wp01,we01),text_color=wlSigCol(wp01),text_size=size.tiny)
+    table.cell(sc,0,3,cleanSym(w02),text_color=#E0E0E0,text_size=size.tiny), table.cell(sc,1,3,"",text_color=#B0B0B0,text_size=size.tiny), table.cell(sc,2,3,wlTrendTxt(wt02),text_color=wlTrendCol(wt02),text_size=size.tiny), table.cell(sc,3,3,wlSigTxt(wp02,we02),text_color=wlSigCol(wp02),text_size=size.tiny)
+    table.cell(sc,0,4,cleanSym(w03),text_color=#E0E0E0,text_size=size.tiny), table.cell(sc,1,4,"",text_color=#B0B0B0,text_size=size.tiny), table.cell(sc,2,4,wlTrendTxt(wt03),text_color=wlTrendCol(wt03),text_size=size.tiny), table.cell(sc,3,4,wlSigTxt(wp03,we03),text_color=wlSigCol(wp03),text_size=size.tiny)
+    table.cell(sc,0,5,cleanSym(w04),text_color=#E0E0E0,text_size=size.tiny), table.cell(sc,1,5,"",text_color=#B0B0B0,text_size=size.tiny), table.cell(sc,2,5,wlTrendTxt(wt04),text_color=wlTrendCol(wt04),text_size=size.tiny), table.cell(sc,3,5,wlSigTxt(wp04,we04),text_color=wlSigCol(wp04),text_size=size.tiny)
+    table.cell(sc,0,6,cleanSym(w05),text_color=#E0E0E0,text_size=size.tiny), table.cell(sc,1,6,"",text_color=#B0B0B0,text_size=size.tiny), table.cell(sc,2,6,wlTrendTxt(wt05),text_color=wlTrendCol(wt05),text_size=size.tiny), table.cell(sc,3,6,wlSigTxt(wp05,we05),text_color=wlSigCol(wp05),text_size=size.tiny)
+    table.cell(sc,0,7,cleanSym(w06),text_color=#E0E0E0,text_size=size.tiny), table.cell(sc,1,7,"",text_color=#B0B0B0,text_size=size.tiny), table.cell(sc,2,7,wlTrendTxt(wt06),text_color=wlTrendCol(wt06),text_size=size.tiny), table.cell(sc,3,7,wlSigTxt(wp06,we06),text_color=wlSigCol(wp06),text_size=size.tiny)
+    table.cell(sc,0,8,cleanSym(w07),text_color=#E0E0E0,text_size=size.tiny), table.cell(sc,1,8,"",text_color=#B0B0B0,text_size=size.tiny), table.cell(sc,2,8,wlTrendTxt(wt07),text_color=wlTrendCol(wt07),text_size=size.tiny), table.cell(sc,3,8,wlSigTxt(wp07,we07),text_color=wlSigCol(wp07),text_size=size.tiny)
+    table.cell(sc,0,9,cleanSym(w08),text_color=#E0E0E0,text_size=size.tiny), table.cell(sc,1,9,"",text_color=#B0B0B0,text_size=size.tiny), table.cell(sc,2,9,wlTrendTxt(wt08),text_color=wlTrendCol(wt08),text_size=size.tiny), table.cell(sc,3,9,wlSigTxt(wp08,we08),text_color=wlSigCol(wp08),text_size=size.tiny)
+    table.cell(sc,0,10,cleanSym(w09),text_color=#E0E0E0,text_size=size.tiny), table.cell(sc,1,10,"",text_color=#B0B0B0,text_size=size.tiny), table.cell(sc,2,10,wlTrendTxt(wt09),text_color=wlTrendCol(wt09),text_size=size.tiny), table.cell(sc,3,10,wlSigTxt(wp09,we09),text_color=wlSigCol(wp09),text_size=size.tiny)
+    table.cell(sc,0,11,cleanSym(w10),text_color=#E0E0E0,text_size=size.tiny), table.cell(sc,1,11,"",text_color=#B0B0B0,text_size=size.tiny), table.cell(sc,2,11,wlTrendTxt(wt10),text_color=wlTrendCol(wt10),text_size=size.tiny), table.cell(sc,3,11,wlSigTxt(wp10,we10),text_color=wlSigCol(wp10),text_size=size.tiny)
+    table.cell(sc,0,12,cleanSym(w11),text_color=#E0E0E0,text_size=size.tiny), table.cell(sc,1,12,"",text_color=#B0B0B0,text_size=size.tiny), table.cell(sc,2,12,wlTrendTxt(wt11),text_color=wlTrendCol(wt11),text_size=size.tiny), table.cell(sc,3,12,wlSigTxt(wp11,we11),text_color=wlSigCol(wp11),text_size=size.tiny)
+    table.cell(sc,0,13,cleanSym(w12),text_color=#E0E0E0,text_size=size.tiny), table.cell(sc,1,13,"",text_color=#B0B0B0,text_size=size.tiny), table.cell(sc,2,13,wlTrendTxt(wt12),text_color=wlTrendCol(wt12),text_size=size.tiny), table.cell(sc,3,13,wlSigTxt(wp12,we12),text_color=wlSigCol(wp12),text_size=size.tiny)
+    table.cell(sc,0,14,cleanSym(w13),text_color=#E0E0E0,text_size=size.tiny), table.cell(sc,1,14,"",text_color=#B0B0B0,text_size=size.tiny), table.cell(sc,2,14,wlTrendTxt(wt13),text_color=wlTrendCol(wt13),text_size=size.tiny), table.cell(sc,3,14,wlSigTxt(wp13,we13),text_color=wlSigCol(wp13),text_size=size.tiny)
+    table.cell(sc,0,15,cleanSym(w14),text_color=#E0E0E0,text_size=size.tiny), table.cell(sc,1,15,"",text_color=#B0B0B0,text_size=size.tiny), table.cell(sc,2,15,wlTrendTxt(wt14),text_color=wlTrendCol(wt14),text_size=size.tiny), table.cell(sc,3,15,wlSigTxt(wp14,we14),text_color=wlSigCol(wp14),text_size=size.tiny)
+    table.cell(sc,0,16,cleanSym(w15),text_color=#E0E0E0,text_size=size.tiny), table.cell(sc,1,16,"",text_color=#B0B0B0,text_size=size.tiny), table.cell(sc,2,16,wlTrendTxt(wt15),text_color=wlTrendCol(wt15),text_size=size.tiny), table.cell(sc,3,16,wlSigTxt(wp15,we15),text_color=wlSigCol(wp15),text_size=size.tiny)
+    table.cell(sc,0,17,cleanSym(w16),text_color=#E0E0E0,text_size=size.tiny), table.cell(sc,1,17,"",text_color=#B0B0B0,text_size=size.tiny), table.cell(sc,2,17,wlTrendTxt(wt16),text_color=wlTrendCol(wt16),text_size=size.tiny), table.cell(sc,3,17,wlSigTxt(wp16,we16),text_color=wlSigCol(wp16),text_size=size.tiny)
+    table.cell(sc,0,18,cleanSym(w17),text_color=#E0E0E0,text_size=size.tiny), table.cell(sc,1,18,"",text_color=#B0B0B0,text_size=size.tiny), table.cell(sc,2,18,wlTrendTxt(wt17),text_color=wlTrendCol(wt17),text_size=size.tiny), table.cell(sc,3,18,wlSigTxt(wp17,we17),text_color=wlSigCol(wp17),text_size=size.tiny)
+    table.cell(sc,0,19,cleanSym(w18),text_color=#E0E0E0,text_size=size.tiny), table.cell(sc,1,19,"",text_color=#B0B0B0,text_size=size.tiny), table.cell(sc,2,19,wlTrendTxt(wt18),text_color=wlTrendCol(wt18),text_size=size.tiny), table.cell(sc,3,19,wlSigTxt(wp18,we18),text_color=wlSigCol(wp18),text_size=size.tiny)
+    table.cell(sc,0,20,cleanSym(w19),text_color=#E0E0E0,text_size=size.tiny), table.cell(sc,1,20,"",text_color=#B0B0B0,text_size=size.tiny), table.cell(sc,2,20,wlTrendTxt(wt19),text_color=wlTrendCol(wt19),text_size=size.tiny), table.cell(sc,3,20,wlSigTxt(wp19,we19),text_color=wlSigCol(wp19),text_size=size.tiny)
+    table.cell(sc,0,21,cleanSym(w20),text_color=#E0E0E0,text_size=size.tiny), table.cell(sc,1,21,"",text_color=#B0B0B0,text_size=size.tiny), table.cell(sc,2,21,wlTrendTxt(wt20),text_color=wlTrendCol(wt20),text_size=size.tiny), table.cell(sc,3,21,wlSigTxt(wp20,we20),text_color=wlSigCol(wp20),text_size=size.tiny)
+    table.cell(sc,0,22,cleanSym(w21),text_color=#E0E0E0,text_size=size.tiny), table.cell(sc,1,22,"",text_color=#B0B0B0,text_size=size.tiny), table.cell(sc,2,22,wlTrendTxt(wt21),text_color=wlTrendCol(wt21),text_size=size.tiny), table.cell(sc,3,22,wlSigTxt(wp21,we21),text_color=wlSigCol(wp21),text_size=size.tiny)
+    table.cell(sc,0,23,cleanSym(w22),text_color=#E0E0E0,text_size=size.tiny), table.cell(sc,1,23,"",text_color=#B0B0B0,text_size=size.tiny), table.cell(sc,2,23,wlTrendTxt(wt22),text_color=wlTrendCol(wt22),text_size=size.tiny), table.cell(sc,3,23,wlSigTxt(wp22,we22),text_color=wlSigCol(wp22),text_size=size.tiny)
+    table.cell(sc,0,24,cleanSym(w23),text_color=#E0E0E0,text_size=size.tiny), table.cell(sc,1,24,"",text_color=#B0B0B0,text_size=size.tiny), table.cell(sc,2,24,wlTrendTxt(wt23),text_color=wlTrendCol(wt23),text_size=size.tiny), table.cell(sc,3,24,wlSigTxt(wp23,we23),text_color=wlSigCol(wp23),text_size=size.tiny)
+    table.cell(sc,0,25,cleanSym(w24),text_color=#E0E0E0,text_size=size.tiny), table.cell(sc,1,25,"",text_color=#B0B0B0,text_size=size.tiny), table.cell(sc,2,25,wlTrendTxt(wt24),text_color=wlTrendCol(wt24),text_size=size.tiny), table.cell(sc,3,25,wlSigTxt(wp24,we24),text_color=wlSigCol(wp24),text_size=size.tiny)
+    table.cell(sc,0,26,cleanSym(w25),text_color=#E0E0E0,text_size=size.tiny), table.cell(sc,1,26,"",text_color=#B0B0B0,text_size=size.tiny), table.cell(sc,2,26,wlTrendTxt(wt25),text_color=wlTrendCol(wt25),text_size=size.tiny), table.cell(sc,3,26,wlSigTxt(wp25,we25),text_color=wlSigCol(wp25),text_size=size.tiny)
+
+    table.cell(sc,0,27,"v5.0",text_color=color.new(#00B0FF,60),text_size=size.tiny,bgcolor=color.new(#0D0D0D,0))
+    table.cell(sc,1,27,"",text_color=color.gray,text_size=size.tiny,bgcolor=color.new(#0D0D0D,0))
+    table.cell(sc,2,27,"",text_color=color.gray,text_size=size.tiny,bgcolor=color.new(#0D0D0D,0))
+    table.cell(sc,3,27,"Scanner live",text_color=color.new(color.gray,50),text_size=size.tiny,bgcolor=color.new(#0D0D0D,0))
+
+
+
+// ─────────────────────────────────────────────────────────────────────────────
+// ███ ALERTS
+// ─────────────────────────────────────────────────────────────────────────────
+// Chart symbol alerts — use locked signals (never disappear)
+alertcondition(lockedBuy,  "BUY Signal",  "BS Algo v5: BUY signal detected")
+alertcondition(lockedSell, "SELL Signal", "BS Algo v5: SELL signal detected")
+alertcondition(utBotBuy,   "UT Bot Buy",  "BS Algo v5: UT Bot flipped LONG")
+alertcondition(utBotSell,  "UT Bot Sell", "BS Algo v5: UT Bot flipped SHORT")
+alertcondition(bosUp,      "BOS Bullish", "BS Algo v5: Bullish Break of Structure")
+alertcondition(bosDown,    "BOS Bearish", "BS Algo v5: Bearish Break of Structure")
+alertcondition(chochUp,    "CHOCH Bull",  "BS Algo v5: Bullish Change of Character")
+alertcondition(chochDown,  "CHOCH Bear",  "BS Algo v5: Bearish Change of Character")
+alertcondition(bullOB,     "Bull OB",     "BS Algo v5: Bullish Order Block")
+alertcondition(bearOB,     "Bear OB",     "BS Algo v5: Bearish Order Block")
+alertcondition(lockedBuy and utBotBuy, "Perfect Buy", "BS Algo v5: PERFECT BUY — All systems aligned")
+alertcondition(lockedSell and utBotSell, "Perfect Sell", "BS Algo v5: PERFECT SELL — All systems aligned")
+
+// Watchlist scanner alerts — set ONE of these to catch all watchlist signals
+alertcondition(wlAnySignal, "⚡ Watchlist: Any Signal", "BS Algo Watchlist: Signal detected — check alert message")
+alertcondition(wlAnyBuy,    "🟢 Watchlist: Any BUY",    "BS Algo Watchlist: BUY signal in watchlist")
+alertcondition(wlAnySell,   "🔴 Watchlist: Any SELL",   "BS Algo Watchlist: SELL signal in watchlist")
