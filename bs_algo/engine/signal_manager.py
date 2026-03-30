@@ -17,6 +17,25 @@ IST = timezone(timedelta(hours=5, minutes=30))
 MARKET_OPEN = (9, 15)   # 9:15 AM IST
 MARKET_CLOSE = (15, 30)  # 3:30 PM IST
 
+# NSE trading holidays 2026 (market closed on these dates)
+NSE_HOLIDAYS_2026 = {
+    (2026, 1, 15),   # Maharashtra Municipal Elections
+    (2026, 1, 26),   # Republic Day
+    (2026, 3, 3),    # Holi
+    (2026, 3, 26),   # Shri Ram Navami
+    (2026, 3, 31),   # Shri Mahavir Jayanti
+    (2026, 4, 3),    # Good Friday
+    (2026, 4, 14),   # Dr. Baba Saheb Ambedkar Jayanti
+    (2026, 5, 1),    # Maharashtra Day
+    (2026, 5, 28),   # Bakri Id
+    (2026, 6, 26),   # Muharram
+    (2026, 9, 14),   # Ganesh Chaturthi
+    (2026, 10, 2),   # Mahatma Gandhi Jayanti
+    (2026, 10, 20),  # Dussehra
+    (2026, 11, 10),  # Diwali - Balipratipada
+    (2026, 12, 25),  # Christmas
+}
+
 from bs_algo.engine.indicators import IndicatorEngine
 from bs_algo.engine.ut_bot import UTBotEngine
 from bs_algo.engine.market_structure import MarketStructureEngine
@@ -118,9 +137,12 @@ class SignalManager:
 
     @staticmethod
     def _is_market_open() -> bool:
-        """True if IST time is Mon-Fri 9:15 AM - 3:30 PM."""
+        """True if IST time is Mon-Fri 9:15 AM - 3:30 PM, excluding NSE holidays."""
         now = datetime.now(IST)
         if now.weekday() >= 5:  # Saturday=5, Sunday=6
+            return False
+        # Check NSE holidays
+        if (now.year, now.month, now.day) in NSE_HOLIDAYS_2026:
             return False
         market_open = now.replace(hour=MARKET_OPEN[0], minute=MARKET_OPEN[1], second=0, microsecond=0)
         market_close = now.replace(hour=MARKET_CLOSE[0], minute=MARKET_CLOSE[1], second=0, microsecond=0)
