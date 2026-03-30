@@ -773,6 +773,29 @@ class SignalManager:
                     logger.error(f"Daily summary failed: {e}")
                 await self.stop()
 
+                # Schedule server shutdown at 3:35 PM if auto-started
+                auto_stop = self.settings.get_setting("auto_stop", True)
+                if auto_stop:
+                    try:
+                        import bs_algo.web.app as web_app
+                        if getattr(web_app, "is_scheduled", False):
+                            server = getattr(web_app, "uvicorn_server", None)
+                            if server:
+                                logger.info("Auto-stop: shutting down server in 5 minutes")
+                                asyncio.get_running_loop().call_later(
+                                    300,  # 5 minutes = 300 seconds
+                                    self._trigger_shutdown, server
+                                )
+                    except Exception as e:
+                        logger.error(f"Auto-stop scheduling failed: {e}")
+
+    @staticmethod
+    def _trigger_shutdown(server):
+        """Set uvicorn server to exit."""
+        logger = logging.getLogger("bs_algo.engine")
+        logger.info("Auto-stop: shutting down server now")
+        server.should_exit = True
+
     async def _check_positions(self):
         """Check SL/TP on all active positions."""
         for trade_id, pos in list(self.positions.positions.items()):

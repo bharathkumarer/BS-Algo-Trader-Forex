@@ -31,6 +31,10 @@ from bs_algo.db.database import Database
 
 logger = logging.getLogger("bs_algo.web")
 
+# Set by main.py at startup — used by signal_manager for auto-stop
+uvicorn_server = None
+is_scheduled = False
+
 # ---------------------------------------------------------------------------
 # Paths
 # ---------------------------------------------------------------------------
