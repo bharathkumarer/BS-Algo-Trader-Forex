@@ -446,6 +446,25 @@
                 <div id="past_summaries" style="display:none; margin-top:16px;"></div>
             </div>
         </div>
+        <!-- Market Holidays 2026 -->
+        <div class="settings-section">
+            <div class="section-header">Market Holidays 2026</div>
+            <div class="section-body">
+                <div id="holidayBanner" style="display:none; padding:10px 12px; border-radius:var(--radius-sm); font-size:13px; font-weight:500; margin-bottom:12px;"></div>
+                <table id="holidayTable" style="width:100%; border-collapse:collapse;">
+                    <thead>
+                        <tr>
+                            <th style="text-align:left; padding:8px; border-bottom:1px solid var(--border-color); color:var(--text-secondary); font-size:12px; font-weight:600; text-transform:uppercase;">Date</th>
+                            <th style="text-align:left; padding:8px; border-bottom:1px solid var(--border-color); color:var(--text-secondary); font-size:12px; font-weight:600; text-transform:uppercase;">Day</th>
+                            <th style="text-align:left; padding:8px; border-bottom:1px solid var(--border-color); color:var(--text-secondary); font-size:12px; font-weight:600; text-transform:uppercase;">Holiday</th>
+                            <th style="text-align:center; padding:8px; border-bottom:1px solid var(--border-color); color:var(--text-secondary); font-size:12px; font-weight:600; text-transform:uppercase;">Status</th>
+                        </tr>
+                    </thead>
+                    <tbody id="holidayList"></tbody>
+                </table>
+            </div>
+        </div>
+
     </main>
 
     <!-- Toast -->
@@ -679,9 +698,55 @@
             }
         }
 
+        // Holidays
+        async function fetchHolidays() {
+            try {
+                const res = await fetch('/api/holidays');
+                const d = await res.json();
+                const days = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+                const today = new Date().toISOString().split('T')[0];
+
+                // Banner
+                const banner = document.getElementById('holidayBanner');
+                if (d.is_holiday_today) {
+                    banner.textContent = 'Market closed today: ' + d.today_name;
+                    banner.style.display = 'block';
+                    banner.style.background = 'var(--red-bg)';
+                    banner.style.color = 'var(--red)';
+                } else if (d.upcoming && d.upcoming.length > 0 && d.upcoming[0].days_away <= 3) {
+                    banner.textContent = 'Next holiday: ' + d.upcoming[0].name + ' (' + d.upcoming[0].date + ', ' + d.upcoming[0].days_away + ' day' + (d.upcoming[0].days_away > 1 ? 's' : '') + ' away)';
+                    banner.style.display = 'block';
+                    banner.style.background = 'var(--yellow-bg)';
+                    banner.style.color = 'var(--yellow)';
+                }
+
+                // Table
+                const tbody = document.getElementById('holidayList');
+                tbody.innerHTML = '';
+                for (const h of d.all) {
+                    const dt = new Date(h.date + 'T00:00:00');
+                    const dayName = days[dt.getDay()];
+                    const isPast = h.date < today;
+                    const isToday = h.date === today;
+                    let status = '', statusColor = '';
+                    if (isToday) { status = 'TODAY'; statusColor = 'var(--red)'; }
+                    else if (isPast) { status = 'Passed'; statusColor = 'var(--text-muted)'; }
+                    else { status = 'Upcoming'; statusColor = 'var(--green)'; }
+
+                    tbody.innerHTML += '<tr style="border-bottom:1px solid var(--border-color);' + (isPast ? 'opacity:0.5;' : '') + (isToday ? 'background:var(--red-bg);' : '') + '">' +
+                        '<td style="padding:8px;font-size:13px;">' + h.date + '</td>' +
+                        '<td style="padding:8px;font-size:13px;">' + dayName + '</td>' +
+                        '<td style="padding:8px;font-size:13px;font-weight:' + (isToday ? '600' : '400') + ';">' + h.name + '</td>' +
+                        '<td style="text-align:center;padding:8px;font-size:12px;font-weight:600;color:' + statusColor + ';">' + status + '</td>' +
+                        '</tr>';
+                }
+            } catch (e) { console.error('Failed to load holidays', e); }
+        }
+
         // Init
         fetchNotificationSettings();
         fetchSummaries();
+        fetchHolidays();
         connectWS();
     </script>
 </body>
