@@ -9,6 +9,7 @@ import io
 import json
 import logging
 import os
+import sys
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Optional
@@ -389,6 +390,10 @@ def create_app(state: AppState = None) -> FastAPI:
     @app.get("/performance", response_class=HTMLResponse)
     async def page_performance(request: Request):
         return templates.TemplateResponse(request=request, name="performance.html")
+
+    @app.get("/notifications", response_class=HTMLResponse)
+    async def page_notifications(request: Request):
+        return templates.TemplateResponse(request=request, name="notifications.html")
 
     # ===================================================================
     # API — Status
@@ -1223,6 +1228,96 @@ def create_app(state: AppState = None) -> FastAPI:
             return {"daily": summaries, "is_paper": use_paper}
         except Exception as e:
             logger.error(f"/api/performance/daily error: {e}", exc_info=True)
+            raise HTTPException(status_code=500, detail=str(e))
+
+    # ===================================================================
+    # API — Scheduling & Notifications
+    # ===================================================================
+
+    @app.get("/api/scheduling/status")
+    async def api_scheduling_status():
+        try:
+            from bs_algo.engine.scheduler import Scheduler
+            return {
+                "auto_start_enabled": Scheduler.is_auto_start_enabled(),
+                "auto_stop": state.settings.get_setting("auto_stop", True),
+            }
+        except Exception as e:
+            logger.error(f"/api/scheduling/status error: {e}", exc_info=True)
+            raise HTTPException(status_code=500, detail=str(e))
+
+    @app.post("/api/scheduling/auto-start")
+    async def api_scheduling_auto_start(request: Request):
+        try:
+            from bs_algo.engine.scheduler import Scheduler
+            body = await request.json()
+            enable = body.get("enable", False)
+
+            if enable:
+                python_path = sys.executable
+                main_path = os.path.join(os.environ.get("BS_ALGO_BASE_DIR", ""), "bs_algo", "main.py")
+                project_dir = os.environ.get("BS_ALGO_BASE_DIR", "")
+                result = Scheduler.enable_auto_start(python_path, main_path, project_dir)
+            else:
+                result = Scheduler.disable_auto_start()
+
+            if result["success"]:
+                state.settings.update_setting("auto_start", enable)
+            return result
+        except Exception as e:
+            logger.error(f"/api/scheduling/auto-start error: {e}", exc_info=True)
+            raise HTTPException(status_code=500, detail=str(e))
+
+    @app.post("/api/scheduling/auto-stop")
+    async def api_scheduling_auto_stop(request: Request):
+        try:
+            body = await request.json()
+            enable = body.get("enable", True)
+            state.settings.update_setting("auto_stop", enable)
+            return {"success": True}
+        except Exception as e:
+            logger.error(f"/api/scheduling/auto-stop error: {e}", exc_info=True)
+            raise HTTPException(status_code=500, detail=str(e))
+
+    @app.get("/api/notifications/settings")
+    async def api_notification_settings_get():
+        try:
+            return {
+                "toast_enabled": state.settings.get_setting("notification_toast_enabled", True),
+                "sound_enabled": state.settings.get_setting("notification_sound_enabled", True),
+                "events": state.settings.get_setting("notification_events", {}),
+            }
+        except Exception as e:
+            logger.error(f"/api/notifications/settings GET error: {e}", exc_info=True)
+            raise HTTPException(status_code=500, detail=str(e))
+
+    @app.post("/api/notifications/settings")
+    async def api_notification_settings_update(request: Request):
+        try:
+            body = await request.json()
+            state.settings.update_settings_bulk(body)
+            return {"success": True}
+        except Exception as e:
+            logger.error(f"/api/notifications/settings POST error: {e}", exc_info=True)
+            raise HTTPException(status_code=500, detail=str(e))
+
+    @app.get("/api/notifications/summaries")
+    async def api_notification_summaries():
+        try:
+            import glob as glob_mod
+            import json as json_mod
+            logs_dir = os.path.join(state.data_dir, "logs")
+            files = sorted(glob_mod.glob(os.path.join(logs_dir, "daily_summary_*.json")), reverse=True)
+            summaries = []
+            for f in files[:30]:
+                try:
+                    with open(f) as fh:
+                        summaries.append(json_mod.load(fh))
+                except Exception:
+                    pass
+            return {"summaries": summaries}
+        except Exception as e:
+            logger.error(f"/api/notifications/summaries error: {e}", exc_info=True)
             raise HTTPException(status_code=500, detail=str(e))
 
     return app
