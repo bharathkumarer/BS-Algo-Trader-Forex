@@ -27,6 +27,7 @@ from bs_algo.trading.order_executor import OrderExecutor
 from bs_algo.trading.position_manager import PositionManager
 from bs_algo.config.settings_manager import SettingsManager
 from bs_algo.db.database import Database
+from bs_algo.engine.notifications import NotificationManager
 
 logger = logging.getLogger("bs_algo.engine")
 
@@ -83,6 +84,7 @@ class SignalManager:
         self.latest_data = {}  # {index: latest computed data}
         self.callbacks = []  # UI notification callbacks
         self._loop_task = None
+        self.notifier = NotificationManager(settings)
 
     def reload_settings(self):
         """Reload settings into all engines."""
@@ -249,6 +251,7 @@ class SignalManager:
                                 await self.pause()
                                 logger.warning("Connection lost — algo paused")
                                 self._notify({"type": "alert", "message": "Broker connection lost — algo paused"})
+                                self.notifier.notify_connection_lost()
                     except Exception as e:
                         logger.warning(f"Connection health check error: {e}")
 
@@ -498,6 +501,7 @@ class SignalManager:
 
         # Notify UI
         self._notify(signal_data)
+        self.notifier.notify_signal_detected(signal_data)
 
         # Auto-execute or queue
         auto_execute = self.settings.get_setting("auto_execute", False)
@@ -570,6 +574,7 @@ class SignalManager:
             if position:
                 # Update signal as executed
                 logger.info(f"Signal executed: {signal_data['direction']} {signal_data['index_name']}")
+                self.notifier.notify_trade_executed(signal_data)
         except Exception as e:
             logger.error(f"Signal execution error: {e}", exc_info=True)
 
@@ -743,6 +748,7 @@ class SignalManager:
         if hm == (15, 25):
             logger.warning("Market closing in 5 minutes")
             self._notify({"type": "alert", "message": "Market closing in 5 minutes"})
+            self.notifier.notify_market_closing()
 
         if hm >= (15, 29) and hm < (15, 30):
             # Only auto-exit if user has enabled it in settings
@@ -758,6 +764,13 @@ class SignalManager:
         if hm >= (15, 30):
             if self.state != AlgoState.STOPPED:
                 logger.info("Market closed — stopping algo (positions remain if any)")
+                # Generate and dispatch daily summary
+                try:
+                    summary = self._generate_daily_summary()
+                    self._save_daily_summary(summary)
+                    self.notifier.notify_daily_summary(summary)
+                except Exception as e:
+                    logger.error(f"Daily summary failed: {e}")
                 await self.stop()
 
     async def _check_positions(self):
@@ -766,6 +779,10 @@ class SignalManager:
             exit_reason = pos.check_sl_tp(pos.current_ltp)
             if exit_reason:
                 self.executor.exit_position(trade_id, exit_reason)
+                if exit_reason in ("sl_hit", "trailing_sl"):
+                    self.notifier.notify_stop_loss_hit({"index_name": pos.index_name, "pnl": getattr(pos, "pnl", 0)})
+                elif exit_reason == "tp_hit":
+                    self.notifier.notify_target_hit({"index_name": pos.index_name, "pnl": getattr(pos, "pnl", 0)})
 
             # Trailing stop (recalculate on each candle)
             if self.settings.get_setting("use_trailing", True):
@@ -797,6 +814,7 @@ class SignalManager:
                     "type": "alert",
                     "message": f"Daily loss limit exceeded: ₹{abs(self.positions.total_pnl_today):.0f}",
                 })
+                self.notifier.notify_daily_loss_limit(abs(self.positions.total_pnl_today))
 
     async def _fetch_candles(self, symbol: str, exchange: str, interval: str) -> list:
         """Fetch historical candle data from AngelOne."""
