@@ -1,0 +1,688 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Notifications - BS Algo Trader</title>
+    <style>
+        :root {
+            --bg-primary: #F4F5FA;
+            --bg-secondary: #F4F5FA;
+            --bg-tertiary: #EEF0F6;
+            --bg-sidebar: #FFFFFF;
+            --bg-card: #FFFFFF;
+            --bg-hover: #EEF0F6;
+            --bg-active: rgba(0,120,180,0.10);
+            --text-primary: #1A1D2E;
+            --text-secondary: #8B90A8;
+            --text-muted: #8B90A8;
+            --border-color: #D8DCE8;
+            --accent: #6B4FE0;
+            --accent-light: rgba(107,79,224,0.10);
+            --green: #00874E;
+            --green-bg: rgba(0,135,78,0.10);
+            --red: #C4305A;
+            --red-bg: rgba(196,48,90,0.10);
+            --yellow: #9A6800;
+            --yellow-bg: rgba(154,104,0,0.10);
+            --cyan: #0078B4;
+            --shadow-sm: 0 1px 3px rgba(26,29,46,0.06);
+            --shadow-md: 0 4px 12px rgba(26,29,46,0.10);
+            --radius: 8px;
+            --radius-sm: 4px;
+            --sidebar-width: 220px;
+        }
+
+        [data-theme="dark"] {
+            --bg-primary: #0A0E1A;
+            --bg-secondary: #0A0E1A;
+            --bg-tertiary: #181E35;
+            --bg-sidebar: #12172B;
+            --bg-card: #12172B;
+            --bg-hover: #181E35;
+            --bg-active: rgba(0,212,255,0.12);
+            --text-primary: #E4E7F1;
+            --text-secondary: #5A6080;
+            --text-muted: #5A6080;
+            --border-color: #232940;
+            --accent: #7C5CFC;
+            --accent-light: rgba(124,92,252,0.12);
+            --green: #00E89D;
+            --green-bg: rgba(0,232,157,0.12);
+            --red: #FF5C8A;
+            --red-bg: rgba(255,92,138,0.12);
+            --yellow: #FFAA2E;
+            --yellow-bg: rgba(255,170,46,0.12);
+            --cyan: #00D4FF;
+            --shadow-sm: 0 1px 3px rgba(0,0,0,0.3);
+            --shadow-md: 0 4px 12px rgba(0,0,0,0.4);
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: var(--bg-secondary);
+            color: var(--text-primary);
+            display: flex;
+            min-height: 100vh;
+        }
+
+        .sidebar {
+            width: var(--sidebar-width);
+            background: var(--bg-sidebar);
+            border-right: 1px solid var(--border-color);
+            display: flex;
+            flex-direction: column;
+            position: fixed;
+            top: 0; left: 0; bottom: 0;
+            z-index: 100;
+        }
+
+        .sidebar-logo {
+            padding: 20px 16px;
+            font-weight: 700;
+            font-size: 16px;
+            color: var(--accent);
+            border-bottom: 1px solid var(--border-color);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .sidebar-logo .dot { width: 8px; height: 8px; background: var(--green); border-radius: 50%; }
+        .sidebar-nav { flex: 1; padding: 8px 0; }
+
+        .nav-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 10px 16px;
+            color: var(--text-secondary);
+            text-decoration: none;
+            font-size: 13px;
+            border-left: 3px solid transparent;
+            transition: all 0.15s;
+        }
+
+        .nav-item:hover { background: var(--bg-hover); color: var(--text-primary); }
+
+        .nav-item.active {
+            background: var(--bg-active);
+            color: var(--accent);
+            border-left-color: var(--accent);
+            font-weight: 600;
+        }
+
+        .nav-item .icon { width: 18px; text-align: center; font-size: 14px; }
+
+        .sidebar-footer {
+            padding: 12px 16px;
+            border-top: 1px solid var(--border-color);
+        }
+
+        .sidebar-status {
+            font-size: 11px;
+            color: var(--text-muted);
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            margin-bottom: 8px;
+        }
+
+        .status-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--text-muted); }
+        .status-dot.connected { background: var(--green); }
+        .status-dot.disconnected { background: var(--red); }
+
+        .theme-toggle {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-size: 12px;
+            color: var(--text-muted);
+            cursor: pointer;
+            padding: 6px 0;
+        }
+
+        .theme-toggle-switch {
+            width: 36px; height: 20px;
+            background: var(--border-color);
+            border-radius: 10px;
+            position: relative;
+            transition: background 0.2s;
+        }
+
+        .theme-toggle-switch::after {
+            content: '';
+            width: 16px; height: 16px;
+            background: white;
+            border-radius: 50%;
+            position: absolute;
+            top: 2px; left: 2px;
+            transition: transform 0.2s;
+        }
+
+        [data-theme="dark"] .theme-toggle-switch { background: var(--accent); }
+        [data-theme="dark"] .theme-toggle-switch::after { transform: translateX(16px); }
+
+        .mode-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 4px 10px;
+            border-radius: 12px;
+            font-size: 11px;
+            font-weight: 600;
+            margin-bottom: 8px;
+        }
+        .mode-badge.paper {
+            background: var(--yellow-bg, #fffbeb);
+            color: var(--yellow, #d97706);
+            border: 1px solid var(--yellow, #d97706);
+        }
+        .mode-badge.live {
+            background: var(--green-bg, #ecfdf5);
+            color: var(--green, #0d9f6e);
+            border: 1px solid var(--green, #0d9f6e);
+        }
+        .mode-badge .mode-dot {
+            width: 6px; height: 6px;
+            border-radius: 50%;
+            background: currentColor;
+        }
+
+        .main {
+            margin-left: var(--sidebar-width);
+            flex: 1;
+            padding: 24px;
+            min-height: 100vh;
+            max-width: 900px;
+        }
+
+        .page-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+
+        .page-header h1 { font-size: 22px; font-weight: 700; }
+        .page-header-actions { display: flex; gap: 8px; }
+
+        .btn {
+            padding: 8px 16px;
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-sm);
+            background: var(--bg-card);
+            color: var(--text-primary);
+            font-size: 13px;
+            cursor: pointer;
+            transition: all 0.15s;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .btn:hover { background: var(--bg-hover); }
+        .btn-primary { background: var(--accent); color: white; border-color: var(--accent); }
+        .btn-primary:hover { opacity: 0.9; }
+
+        /* Settings sections */
+        .settings-section {
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius);
+            box-shadow: var(--shadow-sm);
+            margin-bottom: 16px;
+            overflow: hidden;
+        }
+
+        .section-header {
+            padding: 14px 16px;
+            font-weight: 600;
+            font-size: 14px;
+            color: var(--text-primary);
+            background: var(--bg-tertiary);
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .section-body {
+            padding: 16px;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 14px;
+        }
+
+        .form-group {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        .form-group.full-width { grid-column: 1 / -1; }
+
+        .form-group label {
+            font-size: 12px;
+            font-weight: 500;
+            color: var(--text-secondary);
+        }
+
+        .form-group input,
+        .form-group select {
+            padding: 8px 10px;
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-sm);
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            font-size: 13px;
+            outline: none;
+            transition: border-color 0.15s;
+        }
+
+        .form-group input:focus,
+        .form-group select:focus {
+            border-color: var(--accent);
+            box-shadow: 0 0 0 2px var(--accent-light);
+        }
+
+        .form-group input[type="number"] { width: 100%; }
+
+        .form-group .hint {
+            font-size: 11px;
+            color: var(--text-muted);
+        }
+
+        .checkbox-group {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 4px 0;
+        }
+
+        .checkbox-group input[type="checkbox"] {
+            width: 16px; height: 16px;
+            accent-color: var(--accent);
+        }
+
+        .checkbox-group label {
+            font-size: 13px;
+            color: var(--text-primary);
+            cursor: pointer;
+        }
+
+        .toggle-switch {
+            position: relative;
+            display: inline-block;
+            width: 60px;
+            height: 32px;
+            cursor: pointer;
+        }
+
+        .toggle-switch input { opacity: 0; width: 0; height: 0; }
+
+        .toggle-slider {
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: var(--yellow);
+            border-radius: 32px;
+            transition: background 0.3s;
+        }
+
+        .toggle-slider::after {
+            content: '';
+            position: absolute;
+            width: 26px; height: 26px;
+            background: white;
+            border-radius: 50%;
+            top: 3px; left: 3px;
+            transition: transform 0.3s;
+        }
+
+        .toggle-switch input:checked + .toggle-slider { background: var(--green); }
+        .toggle-switch input:checked + .toggle-slider::after { transform: translateX(28px); }
+
+        /* Toast notification */
+        .toast {
+            position: fixed;
+            bottom: 24px;
+            right: 24px;
+            padding: 12px 20px;
+            background: var(--green);
+            color: white;
+            border-radius: var(--radius);
+            font-size: 13px;
+            font-weight: 500;
+            box-shadow: var(--shadow-md);
+            transform: translateY(80px);
+            opacity: 0;
+            transition: all 0.3s;
+            z-index: 1000;
+        }
+
+        .toast.show { transform: translateY(0); opacity: 1; }
+        .toast.error { background: var(--red); }
+    </style>
+</head>
+<body>
+    <!-- Sidebar -->
+    <nav class="sidebar">
+        <div class="sidebar-logo">
+            <span class="dot"></span> BS Algo Trader
+        </div>
+        <div class="sidebar-nav">
+            <a href="/" class="nav-item"><span class="icon">&#9707;</span> Dashboard</a>
+            <a href="/orders" class="nav-item"><span class="icon">&#9783;</span> Order History</a>
+            <a href="/execution" class="nav-item"><span class="icon">&#9889;</span> Execution</a>
+            <a href="/settings" class="nav-item"><span class="icon">&#9881;</span> Indicator Settings</a>
+            <a href="/notifications" class="nav-item active"><span class="icon">&#128276;</span> Notifications</a>
+            <a href="/accounts" class="nav-item"><span class="icon">&#9656;</span> Accounts</a>
+            <a href="/indices" class="nav-item"><span class="icon">&#9638;</span> Index Manager</a>
+            <a href="/performance" class="nav-item"><span class="icon">&#9670;</span> Performance</a>
+        </div>
+        <div class="sidebar-footer">
+            <div class="sidebar-status">
+                <span class="status-dot" id="brokerStatus"></span>
+                <span id="brokerStatusText">AngelOne: Not Connected</span>
+            </div>
+            <div class="theme-toggle" onclick="toggleTheme()">
+                <span id="themeLabel">Light Mode</span>
+                <div class="theme-toggle-switch"></div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Content -->
+    <main class="main">
+        <div class="page-header">
+            <h1>Notifications</h1>
+        </div>
+
+        <!-- Master Controls -->
+        <div class="settings-section">
+            <div class="section-header">Master Controls</div>
+            <div class="section-body">
+                <div class="form-group full-width" style="display:flex; align-items:center; justify-content:space-between;">
+                    <label>All Toast Notifications</label>
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="master_toast" onchange="toggleMasterToast(this.checked)">
+                        <span class="toggle-slider"></span>
+                    </label>
+                </div>
+                <div class="form-group full-width" style="display:flex; align-items:center; justify-content:space-between;">
+                    <label>All Sound Alerts</label>
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="master_sound" onchange="toggleMasterSound(this.checked)">
+                        <span class="toggle-slider"></span>
+                    </label>
+                </div>
+            </div>
+        </div>
+
+        <!-- Event Notifications -->
+        <div class="settings-section">
+            <div class="section-header">Event Notifications</div>
+            <div class="section-body">
+                <table style="width:100%; border-collapse:collapse;">
+                    <thead>
+                        <tr>
+                            <th style="text-align:left; padding:10px 8px; border-bottom:1px solid var(--border-color); color:var(--text-secondary); font-size:12px; font-weight:600; text-transform:uppercase;">Event</th>
+                            <th style="text-align:center; padding:10px 8px; border-bottom:1px solid var(--border-color); color:var(--text-secondary); font-size:12px; font-weight:600; text-transform:uppercase;">Toast</th>
+                            <th style="text-align:center; padding:10px 8px; border-bottom:1px solid var(--border-color); color:var(--text-secondary); font-size:12px; font-weight:600; text-transform:uppercase;">Sound</th>
+                        </tr>
+                    </thead>
+                    <tbody id="event_toggles">
+                        <!-- Populated by JS -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Daily Summary -->
+        <div class="settings-section">
+            <div class="section-header">Daily Summary</div>
+            <div class="section-body">
+                <div id="today_summary" style="color:var(--text-secondary); font-size:14px;">No summary available yet.</div>
+                <button class="btn" onclick="showPastSummaries()" style="margin-top:12px;">View Past Summaries</button>
+                <div id="past_summaries" style="display:none; margin-top:16px;"></div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Toast -->
+    <div class="toast" id="toast"></div>
+
+    <script>
+        // Theme
+        function toggleTheme() {
+            const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+            document.documentElement.setAttribute('data-theme', isDark ? 'light' : 'dark');
+            document.getElementById('themeLabel').textContent = isDark ? 'Light Mode' : 'Dark Mode';
+            localStorage.setItem('theme', isDark ? 'light' : 'dark');
+        }
+
+        (function initTheme() {
+            const saved = localStorage.getItem('theme') || 'light';
+            document.documentElement.setAttribute('data-theme', saved);
+            document.getElementById('themeLabel').textContent = saved === 'dark' ? 'Dark Mode' : 'Light Mode';
+        })();
+
+        // Mode badge
+        var currentMode = 'paper';
+
+        async function switchMode() {
+            const goLive = currentMode === 'paper';
+            if (goLive && !confirm('Switch to LIVE trading? Real orders will be placed with real money. Are you sure?')) return;
+            if (!goLive && !confirm('Switch to PAPER trading?')) return;
+            const endpoint = goLive ? '/api/mode/live' : '/api/mode/paper';
+            try {
+                const res = await fetch(endpoint, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ confirmation: true })
+                });
+                const data = await res.json();
+                if (data.ok) {
+                    updateModeBadge(data.mode === 'paper');
+                    showToast('Switched to ' + (data.mode === 'paper' ? 'PAPER' : 'LIVE') + ' mode');
+                } else {
+                    showToast(data.detail || 'Mode switch failed', true);
+                }
+            } catch (err) { showToast('Failed to switch mode', true); }
+        }
+
+        function updateModeBadge(isPaper) {
+            currentMode = isPaper ? 'paper' : 'live';
+            const badge = document.getElementById('modeBadge');
+            const text = document.getElementById('modeText');
+            if (badge && text) {
+                badge.className = 'mode-badge ' + (isPaper ? 'paper' : 'live');
+                text.textContent = isPaper ? 'PAPER TRADE' : 'LIVE TRADE';
+            }
+        }
+
+        // Toast
+        function showToast(msg, isError) {
+            const toast = document.getElementById('toast');
+            toast.textContent = msg;
+            toast.className = 'toast show' + (isError ? ' error' : '');
+            setTimeout(() => toast.className = 'toast', 3000);
+        }
+
+        // Broker status via WebSocket
+        var ws;
+        function connectWS() {
+            var protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+            ws = new WebSocket(protocol + '//' + location.host + '/ws');
+            ws.onmessage = function(event) {
+                var msg = JSON.parse(event.data);
+                if (msg.type === 'update') {
+                    var dot = document.getElementById('brokerStatus');
+                    var text = document.getElementById('brokerStatusText');
+                    if (dot && text) {
+                        dot.className = 'status-dot ' + (msg.connected ? 'connected' : 'disconnected');
+                        text.textContent = 'AngelOne: ' + (msg.connected ? 'Connected' : 'Not Connected');
+                    }
+                    if (msg.is_paper !== undefined) updateModeBadge(msg.is_paper);
+                }
+            };
+            ws.onclose = function() { setTimeout(connectWS, 3000); };
+        }
+
+        const EVENT_LABELS = {
+            signal_detected: "New Signal Detected",
+            trade_executed: "Trade Executed",
+            stop_loss_hit: "Stop-Loss Hit",
+            target_hit: "Target Hit",
+            connection_lost: "Broker Connection Lost",
+            daily_loss_limit: "Daily Loss Limit Exceeded",
+            market_closing: "Market Closing in 5 min",
+            daily_summary: "Daily Summary",
+        };
+
+        async function fetchNotificationSettings() {
+            try {
+                const res = await fetch('/api/notifications/settings');
+                const data = await res.json();
+
+                document.getElementById('master_toast').checked = data.toast_enabled;
+                document.getElementById('master_sound').checked = data.sound_enabled;
+
+                const tbody = document.getElementById('event_toggles');
+                tbody.innerHTML = '';
+                for (const [key, label] of Object.entries(EVENT_LABELS)) {
+                    const evt = data.events[key] || {toast: true, sound: false};
+                    tbody.innerHTML += `
+                        <tr style="border-bottom:1px solid var(--border-color);">
+                            <td style="padding:12px 8px; font-size:14px; color:var(--text-primary);">${label}</td>
+                            <td style="text-align:center; padding:12px 8px;">
+                                <label class="toggle-switch" style="margin:0;">
+                                    <input type="checkbox" data-event="${key}" data-type="toast"
+                                           ${evt.toast ? 'checked' : ''} onchange="saveEventToggle()">
+                                    <span class="toggle-slider"></span>
+                                </label>
+                            </td>
+                            <td style="text-align:center; padding:12px 8px;">
+                                <label class="toggle-switch" style="margin:0;">
+                                    <input type="checkbox" data-event="${key}" data-type="sound"
+                                           ${evt.sound ? 'checked' : ''} onchange="saveEventToggle()">
+                                    <span class="toggle-slider"></span>
+                                </label>
+                            </td>
+                        </tr>`;
+                }
+            } catch (e) {
+                console.error('Failed to fetch notification settings', e);
+            }
+        }
+
+        async function saveEventToggle() {
+            const events = {};
+            document.querySelectorAll('#event_toggles input[type=checkbox]').forEach(el => {
+                const event = el.dataset.event;
+                const type = el.dataset.type;
+                if (!events[event]) events[event] = {};
+                events[event][type] = el.checked;
+            });
+            try {
+                await fetch('/api/notifications/settings', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({notification_events: events})
+                });
+            } catch (e) {
+                showToast('Failed to save notification settings', true);
+            }
+        }
+
+        async function toggleMasterToast(enabled) {
+            try {
+                await fetch('/api/notifications/settings', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({notification_toast_enabled: enabled})
+                });
+                document.querySelectorAll('#event_toggles input[data-type="toast"]').forEach(el => {
+                    el.checked = enabled;
+                });
+                await saveEventToggle();
+                showToast(enabled ? 'All toasts enabled' : 'All toasts disabled');
+            } catch (e) {
+                showToast('Failed to update toast settings', true);
+            }
+        }
+
+        async function toggleMasterSound(enabled) {
+            try {
+                await fetch('/api/notifications/settings', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({notification_sound_enabled: enabled})
+                });
+                document.querySelectorAll('#event_toggles input[data-type="sound"]').forEach(el => {
+                    el.checked = enabled;
+                });
+                await saveEventToggle();
+                showToast(enabled ? 'All sounds enabled' : 'All sounds disabled');
+            } catch (e) {
+                showToast('Failed to update sound settings', true);
+            }
+        }
+
+        async function fetchSummaries() {
+            try {
+                const res = await fetch('/api/notifications/summaries');
+                const data = await res.json();
+                if (data.summaries && data.summaries.length > 0) {
+                    const today = data.summaries[0];
+                    document.getElementById('today_summary').innerHTML =
+                        '<strong>' + today.date + ':</strong> ' + today.signals.total + ' signals, ' +
+                        today.trades.total + ' trades, P&L: &#8377;' + today.pnl.net.toLocaleString('en-IN');
+                }
+            } catch (e) {
+                console.error('Failed to fetch summaries', e);
+            }
+        }
+
+        let pastSummariesLoaded = false;
+        async function showPastSummaries() {
+            const container = document.getElementById('past_summaries');
+            if (container.style.display !== 'none') {
+                container.style.display = 'none';
+                return;
+            }
+            container.style.display = 'block';
+            if (pastSummariesLoaded) return;
+
+            try {
+                const res = await fetch('/api/notifications/summaries');
+                const data = await res.json();
+                if (!data.summaries || data.summaries.length === 0) {
+                    container.innerHTML = '<p style="color:var(--text-secondary);">No summaries yet.</p>';
+                    return;
+                }
+                let html = '<table style="width:100%; border-collapse:collapse;">';
+                html += '<tr><th style="text-align:left;padding:8px;border-bottom:1px solid var(--border-color);color:var(--text-secondary);font-size:12px;">Date</th><th style="text-align:center;padding:8px;border-bottom:1px solid var(--border-color);color:var(--text-secondary);font-size:12px;">Signals</th><th style="text-align:center;padding:8px;border-bottom:1px solid var(--border-color);color:var(--text-secondary);font-size:12px;">Trades</th><th style="text-align:center;padding:8px;border-bottom:1px solid var(--border-color);color:var(--text-secondary);font-size:12px;">P&L</th></tr>';
+                for (const s of data.summaries) {
+                    const pnlColor = s.pnl.net >= 0 ? 'var(--green)' : 'var(--red)';
+                    html += '<tr style="border-bottom:1px solid var(--border-color);">' +
+                        '<td style="padding:8px;font-size:13px;">' + s.date + '</td>' +
+                        '<td style="text-align:center;font-size:13px;">' + s.signals.total + '</td>' +
+                        '<td style="text-align:center;font-size:13px;">' + s.trades.total + '</td>' +
+                        '<td style="text-align:center;font-size:13px;color:' + pnlColor + ';">&#8377;' + s.pnl.net.toLocaleString('en-IN') + '</td>' +
+                        '</tr>';
+                }
+                html += '</table>';
+                container.innerHTML = html;
+                pastSummariesLoaded = true;
+            } catch (e) {
+                container.innerHTML = '<p style="color:var(--red);">Failed to load summaries.</p>';
+            }
+        }
+
+        // Init
+        fetchNotificationSettings();
+        fetchSummaries();
+        connectWS();
+    </script>
+</body>
+</html>

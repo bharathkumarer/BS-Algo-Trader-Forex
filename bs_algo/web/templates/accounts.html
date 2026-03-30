@@ -1,0 +1,902 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Accounts - BS Algo Trader</title>
+    <style>
+        :root {
+            --bg-primary: #F4F5FA;
+            --bg-secondary: #F4F5FA;
+            --bg-tertiary: #EEF0F6;
+            --bg-sidebar: #FFFFFF;
+            --bg-card: #FFFFFF;
+            --bg-hover: #EEF0F6;
+            --bg-active: rgba(0,120,180,0.10);
+            --text-primary: #1A1D2E;
+            --text-secondary: #8B90A8;
+            --text-muted: #8B90A8;
+            --border-color: #D8DCE8;
+            --accent: #6B4FE0;
+            --accent-light: rgba(107,79,224,0.10);
+            --green: #00874E;
+            --green-bg: rgba(0,135,78,0.10);
+            --red: #C4305A;
+            --red-bg: rgba(196,48,90,0.10);
+            --yellow: #9A6800;
+            --yellow-bg: rgba(154,104,0,0.10);
+            --cyan: #0078B4;
+            --shadow-sm: 0 1px 3px rgba(26,29,46,0.06);
+            --shadow-md: 0 4px 12px rgba(26,29,46,0.10);
+            --radius: 8px;
+            --radius-sm: 4px;
+            --sidebar-width: 220px;
+        }
+
+        [data-theme="dark"] {
+            --bg-primary: #0A0E1A;
+            --bg-secondary: #0A0E1A;
+            --bg-tertiary: #181E35;
+            --bg-sidebar: #12172B;
+            --bg-card: #12172B;
+            --bg-hover: #181E35;
+            --bg-active: rgba(0,212,255,0.12);
+            --text-primary: #E4E7F1;
+            --text-secondary: #5A6080;
+            --text-muted: #5A6080;
+            --border-color: #232940;
+            --accent: #7C5CFC;
+            --accent-light: rgba(124,92,252,0.12);
+            --green: #00E89D;
+            --green-bg: rgba(0,232,157,0.12);
+            --red: #FF5C8A;
+            --red-bg: rgba(255,92,138,0.12);
+            --yellow: #FFAA2E;
+            --yellow-bg: rgba(255,170,46,0.12);
+            --cyan: #00D4FF;
+            --shadow-sm: 0 1px 3px rgba(0,0,0,0.3);
+            --shadow-md: 0 4px 12px rgba(0,0,0,0.4);
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: var(--bg-secondary);
+            color: var(--text-primary);
+            display: flex;
+            min-height: 100vh;
+        }
+
+        .sidebar {
+            width: var(--sidebar-width);
+            background: var(--bg-sidebar);
+            border-right: 1px solid var(--border-color);
+            display: flex;
+            flex-direction: column;
+            position: fixed;
+            top: 0; left: 0; bottom: 0;
+            z-index: 100;
+        }
+
+        .sidebar-logo {
+            padding: 20px 16px;
+            font-weight: 700;
+            font-size: 16px;
+            color: var(--accent);
+            border-bottom: 1px solid var(--border-color);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .sidebar-logo .dot { width: 8px; height: 8px; background: var(--green); border-radius: 50%; }
+        .sidebar-nav { flex: 1; padding: 8px 0; }
+
+        .nav-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 10px 16px;
+            color: var(--text-secondary);
+            text-decoration: none;
+            font-size: 13px;
+            border-left: 3px solid transparent;
+            transition: all 0.15s;
+        }
+
+        .nav-item:hover { background: var(--bg-hover); color: var(--text-primary); }
+
+        .nav-item.active {
+            background: var(--bg-active);
+            color: var(--accent);
+            border-left-color: var(--accent);
+            font-weight: 600;
+        }
+
+        .nav-item .icon { width: 18px; text-align: center; font-size: 14px; }
+
+        .sidebar-footer {
+            padding: 12px 16px;
+            border-top: 1px solid var(--border-color);
+        }
+
+        .sidebar-status {
+            font-size: 11px;
+            color: var(--text-muted);
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            margin-bottom: 8px;
+        }
+
+        .status-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--text-muted); }
+        .status-dot.connected { background: var(--green); }
+        .status-dot.disconnected { background: var(--red); }
+
+        .theme-toggle {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-size: 12px;
+            color: var(--text-muted);
+            cursor: pointer;
+            padding: 6px 0;
+        }
+
+        .theme-toggle-switch {
+            width: 36px; height: 20px;
+            background: var(--border-color);
+            border-radius: 10px;
+            position: relative;
+            transition: background 0.2s;
+        }
+
+        .theme-toggle-switch::after {
+            content: '';
+            width: 16px; height: 16px;
+            background: white;
+            border-radius: 50%;
+            position: absolute;
+            top: 2px; left: 2px;
+            transition: transform 0.2s;
+        }
+
+        [data-theme="dark"] .theme-toggle-switch { background: var(--accent); }
+        [data-theme="dark"] .theme-toggle-switch::after { transform: translateX(16px); }
+
+        .mode-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 4px 10px;
+            border-radius: 12px;
+            font-size: 11px;
+            font-weight: 600;
+            margin-bottom: 8px;
+        }
+        .mode-badge.paper {
+            background: var(--yellow-bg, #fffbeb);
+            color: var(--yellow, #d97706);
+            border: 1px solid var(--yellow, #d97706);
+        }
+        .mode-badge.live {
+            background: var(--green-bg, #ecfdf5);
+            color: var(--green, #0d9f6e);
+            border: 1px solid var(--green, #0d9f6e);
+        }
+        .mode-badge .mode-dot {
+            width: 6px; height: 6px;
+            border-radius: 50%;
+            background: currentColor;
+        }
+
+        .main {
+            margin-left: var(--sidebar-width);
+            flex: 1;
+            padding: 24px;
+            min-height: 100vh;
+            max-width: 960px;
+        }
+
+        .page-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+
+        .page-header h1 { font-size: 22px; font-weight: 700; }
+
+        .btn {
+            padding: 8px 16px;
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-sm);
+            background: var(--bg-card);
+            color: var(--text-primary);
+            font-size: 13px;
+            cursor: pointer;
+            transition: all 0.15s;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .btn:hover { background: var(--bg-hover); }
+        .btn-primary { background: var(--accent); color: white; border-color: var(--accent); }
+        .btn-primary:hover { opacity: 0.9; }
+        .btn-danger { background: var(--red); color: white; border-color: var(--red); }
+        .btn-danger:hover { opacity: 0.9; }
+        .btn-success { background: var(--green); color: white; border-color: var(--green); }
+        .btn-success:hover { opacity: 0.9; }
+        .btn-sm { padding: 5px 10px; font-size: 12px; }
+
+        /* Add Account Form */
+        .add-form {
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius);
+            box-shadow: var(--shadow-sm);
+            padding: 20px;
+            margin-bottom: 20px;
+        }
+
+        .add-form h2 {
+            font-size: 15px;
+            font-weight: 600;
+            margin-bottom: 16px;
+            color: var(--text-primary);
+        }
+
+        .form-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 14px;
+        }
+
+        .form-group {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        .form-group.full-width { grid-column: 1 / -1; }
+
+        .form-group label {
+            font-size: 12px;
+            font-weight: 500;
+            color: var(--text-secondary);
+        }
+
+        .form-group input,
+        .form-group select {
+            padding: 8px 10px;
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-sm);
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            font-size: 13px;
+            outline: none;
+        }
+
+        .form-group input:focus,
+        .form-group select:focus {
+            border-color: var(--accent);
+            box-shadow: 0 0 0 2px var(--accent-light);
+        }
+
+        .form-actions {
+            margin-top: 16px;
+            display: flex;
+            gap: 8px;
+        }
+
+        /* Account cards */
+        .accounts-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 16px;
+            margin-bottom: 20px;
+        }
+
+        .account-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius);
+            box-shadow: var(--shadow-sm);
+            padding: 16px;
+            transition: box-shadow 0.15s;
+        }
+
+        .account-card:hover { box-shadow: var(--shadow-md); }
+
+        .account-card.is-active {
+            border-color: var(--accent);
+            box-shadow: 0 0 0 2px var(--accent-light);
+        }
+
+        .account-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            margin-bottom: 12px;
+        }
+
+        .account-name {
+            font-size: 15px;
+            font-weight: 600;
+            color: var(--text-primary);
+        }
+
+        .account-client-id {
+            font-size: 12px;
+            color: var(--text-muted);
+            margin-top: 2px;
+        }
+
+        .account-badges {
+            display: flex;
+            gap: 6px;
+        }
+
+        .badge {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 10px;
+            font-size: 11px;
+            font-weight: 600;
+        }
+
+        .badge-active { background: var(--green-bg); color: var(--green); }
+        .badge-inactive { background: var(--bg-tertiary); color: var(--text-muted); }
+        .badge-connected { background: var(--green-bg); color: var(--green); }
+        .badge-disconnected { background: var(--red-bg); color: var(--red); }
+
+        .account-funds {
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr;
+            gap: 8px;
+            margin: 12px 0;
+            padding: 12px;
+            background: var(--bg-tertiary);
+            border-radius: var(--radius-sm);
+        }
+
+        .fund-item {
+            text-align: center;
+        }
+
+        .fund-label {
+            font-size: 10px;
+            text-transform: uppercase;
+            color: var(--text-muted);
+            letter-spacing: 0.5px;
+        }
+
+        .fund-value {
+            font-size: 14px;
+            font-weight: 600;
+            margin-top: 2px;
+        }
+
+        .fund-value.positive { color: var(--green); }
+
+        .account-actions {
+            display: flex;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+
+        /* Safety note */
+        .safety-note {
+            background: var(--accent-light);
+            border: 1px solid var(--accent);
+            border-radius: var(--radius);
+            padding: 14px 16px;
+            margin-bottom: 20px;
+            display: flex;
+            gap: 10px;
+            align-items: flex-start;
+        }
+
+        .safety-note .icon-lock {
+            font-size: 18px;
+            flex-shrink: 0;
+            margin-top: 1px;
+        }
+
+        .safety-note p {
+            font-size: 13px;
+            color: var(--text-secondary);
+            line-height: 1.5;
+        }
+
+        .safety-note strong { color: var(--text-primary); }
+
+        .empty-state {
+            text-align: center;
+            padding: 40px;
+            color: var(--text-muted);
+            font-size: 14px;
+        }
+
+        /* Toast */
+        .toast {
+            position: fixed;
+            bottom: 24px;
+            right: 24px;
+            padding: 12px 20px;
+            background: var(--green);
+            color: white;
+            border-radius: var(--radius);
+            font-size: 13px;
+            font-weight: 500;
+            box-shadow: var(--shadow-md);
+            transform: translateY(80px);
+            opacity: 0;
+            transition: all 0.3s;
+            z-index: 1000;
+        }
+
+        .toast.show { transform: translateY(0); opacity: 1; }
+        .toast.error { background: var(--red); }
+    </style>
+</head>
+<body>
+    <!-- Sidebar -->
+    <nav class="sidebar">
+        <div class="sidebar-logo">
+            <span class="dot"></span> BS Algo Trader
+        </div>
+        <div class="sidebar-nav">
+            <a href="/" class="nav-item"><span class="icon">&#9707;</span> Dashboard</a>
+            <a href="/orders" class="nav-item"><span class="icon">&#9783;</span> Order History</a>
+            <a href="/execution" class="nav-item"><span class="icon">&#9889;</span> Execution</a>
+            <a href="/settings" class="nav-item"><span class="icon">&#9881;</span> Indicator Settings</a>
+            <a href="/accounts" class="nav-item active"><span class="icon">&#9656;</span> Accounts</a>
+            <a href="/indices" class="nav-item"><span class="icon">&#9638;</span> Index Manager</a>
+            <a href="/performance" class="nav-item"><span class="icon">&#9670;</span> Performance</a>
+            <a href="/notifications" class="nav-item"><span class="icon">&#128276;</span> Notifications</a>
+        </div>
+        <div class="sidebar-footer">
+            <!-- Mode toggle on dashboard only -->
+            <div class="sidebar-status">
+                <span class="status-dot" id="brokerStatus"></span>
+                <span id="brokerStatusText">AngelOne: Not Connected</span>
+            </div>
+            <div class="theme-toggle" onclick="toggleTheme()">
+                <span id="themeLabel">Light Mode</span>
+                <div class="theme-toggle-switch"></div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Content -->
+    <main class="main">
+        <div class="page-header">
+            <h1>Account Settings</h1>
+        </div>
+
+        <!-- Safety Note -->
+        <div class="safety-note">
+            <span class="icon-lock">&#128274;</span>
+            <p>
+                <strong>Your credentials are encrypted locally</strong> using Windows DPAPI and never transmitted anywhere except directly to AngelOne's API.
+                API keys and TOTP secrets are stored in an encrypted file on this machine only.
+            </p>
+        </div>
+
+        <!-- Add Account Form -->
+        <div class="add-form" id="addAccountForm">
+            <h2>Add New Account</h2>
+            <div class="form-grid">
+                <div class="form-group">
+                    <label>Account Name</label>
+                    <input type="text" id="accName" placeholder="e.g. My Trading Account">
+                </div>
+                <div class="form-group">
+                    <label>Client ID</label>
+                    <input type="text" id="accClientId" placeholder="e.g. B12345">
+                </div>
+                <div class="form-group">
+                    <label>PIN</label>
+                    <input type="password" id="accPin" placeholder="4-digit PIN">
+                </div>
+                <div class="form-group">
+                    <label>TOTP Key (Secret)</label>
+                    <input type="password" id="accTotp" placeholder="Base32 TOTP secret">
+                </div>
+                <div class="form-group">
+                    <label>API Key</label>
+                    <input type="password" id="accApiKey" placeholder="AngelOne API Key">
+                </div>
+                <div class="form-group">
+                    <label>Default Lots</label>
+                    <input type="number" id="accLots" value="1" min="1" max="100">
+                </div>
+            </div>
+            <div class="form-actions">
+                <button class="btn btn-primary" onclick="addAccount()">Add Account</button>
+                <button class="btn" onclick="clearForm()">Clear</button>
+            </div>
+        </div>
+
+        <!-- Account Cards -->
+        <div class="accounts-grid" id="accountsGrid">
+            <!-- Populated by JavaScript -->
+        </div>
+
+        <div id="emptyState" class="empty-state" style="display: none;">
+            No accounts configured. Add your AngelOne account above to get started.
+        </div>
+
+        <!-- Setup Guide -->
+        <div style="margin-top:32px; background:var(--bg-card); border:1px solid var(--border-color); border-radius:var(--radius); padding:24px;">
+            <h2 style="margin-bottom:16px; font-size:18px; color:var(--text-primary);">How to Get Your AngelOne API Credentials</h2>
+            <p style="color:var(--text-secondary); margin-bottom:16px; font-size:13px;">Follow these steps to create your AngelOne SmartAPI app and get the credentials needed above.</p>
+
+            <div style="display:flex; flex-direction:column; gap:16px;">
+                <!-- Step 1 -->
+                <div style="display:flex; gap:12px; align-items:flex-start;">
+                    <div style="min-width:28px; height:28px; background:var(--accent); color:white; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:13px; font-weight:700;">1</div>
+                    <div>
+                        <div style="font-weight:600; color:var(--text-primary); margin-bottom:4px;">Create an AngelOne Trading Account</div>
+                        <div style="font-size:13px; color:var(--text-secondary);">If you don't have one, sign up at angelone.in. Complete KYC verification. You'll get a <strong>Client ID</strong> (e.g., B12345) and set a <strong>4-digit PIN</strong>.</div>
+                    </div>
+                </div>
+
+                <!-- Step 2 -->
+                <div style="display:flex; gap:12px; align-items:flex-start;">
+                    <div style="min-width:28px; height:28px; background:var(--accent); color:white; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:13px; font-weight:700;">2</div>
+                    <div>
+                        <div style="font-weight:600; color:var(--text-primary); margin-bottom:4px;">Go to AngelOne SmartAPI Portal</div>
+                        <div style="font-size:13px; color:var(--text-secondary);">Open <strong>smartapi.angelone.in</strong> in your browser. Login with your Client ID and PIN.</div>
+                    </div>
+                </div>
+
+                <!-- Step 3 -->
+                <div style="display:flex; gap:12px; align-items:flex-start;">
+                    <div style="min-width:28px; height:28px; background:var(--accent); color:white; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:13px; font-weight:700;">3</div>
+                    <div>
+                        <div style="font-weight:600; color:var(--text-primary); margin-bottom:4px;">Create a New App</div>
+                        <div style="font-size:13px; color:var(--text-secondary);">
+                            Click <strong>"Create App"</strong> or go to <strong>"My Apps"</strong>.<br>
+                            - App Name: anything (e.g., "BS Algo Trader")<br>
+                            - Redirect URL: can be blank or "http://localhost"<br>
+                            - Post back URL: leave blank (optional)<br>
+                            - <strong>Primary Static IP:</strong> enter your public <strong>IPv4</strong> address — find it at <a href="https://api.ipify.org" target="_blank" style="color:var(--accent);">api.ipify.org</a><br>
+                            - Secondary Static IP: leave blank (optional)<br>
+                            - Click <strong>Add</strong>. You'll see your <strong>API Key</strong> — copy the FULL string (usually 20+ characters).
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Step 4 -->
+                <div style="display:flex; gap:12px; align-items:flex-start;">
+                    <div style="min-width:28px; height:28px; background:var(--accent); color:white; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:13px; font-weight:700;">4</div>
+                    <div>
+                        <div style="font-weight:600; color:var(--text-primary); margin-bottom:4px;">Enable TOTP (Two-Factor Authentication)</div>
+                        <div style="font-size:13px; color:var(--text-secondary);">
+                            In the SmartAPI portal, go to <strong>"Enable TOTP"</strong> section.<br>
+                            - You'll see a QR code and a <strong>TOTP Secret Key</strong> (Base32 string like "JBSWY3DPEHPK3PXP").<br>
+                            - <strong style="color:var(--red);">IMPORTANT: Save this secret key somewhere safe!</strong> You need it for this app.<br>
+                            - Scan the QR code with Google Authenticator or any TOTP app (optional, for your phone).<br>
+                            - The secret key is what this app uses to auto-generate OTPs — you won't need to enter OTP manually ever.
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Step 5 -->
+                <div style="display:flex; gap:12px; align-items:flex-start;">
+                    <div style="min-width:28px; height:28px; background:var(--accent); color:white; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:13px; font-weight:700;">5</div>
+                    <div>
+                        <div style="font-weight:600; color:var(--text-primary); margin-bottom:4px;">Fill in the Form Above</div>
+                        <div style="font-size:13px; color:var(--text-secondary);">
+                            Now enter in the form above:<br>
+                            - <strong>Account Name:</strong> Any friendly name (e.g., "My Trading Account")<br>
+                            - <strong>Client ID:</strong> Your AngelOne Client ID (e.g., B12345)<br>
+                            - <strong>PIN:</strong> Your 4-digit trading PIN (MPIN)<br>
+                            - <strong>TOTP Key:</strong> The Base32 secret from Step 4 (NOT the 6-digit code)<br>
+                            - <strong>API Key:</strong> The full API key from Step 3 (make sure it's complete, usually 20+ characters)<br>
+                            - <strong>Default Lots:</strong> How many lots to trade by default (start with 1)
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Step 6 -->
+                <div style="display:flex; gap:12px; align-items:flex-start;">
+                    <div style="min-width:28px; height:28px; background:var(--green); color:white; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:13px; font-weight:700;">6</div>
+                    <div>
+                        <div style="font-weight:600; color:var(--text-primary); margin-bottom:4px;">Add Account & Connect</div>
+                        <div style="font-size:13px; color:var(--text-secondary);">
+                            Click <strong>"Add Account"</strong>, then click <strong>"Connect"</strong> on the account card.<br>
+                            If successful, you'll see your balance and "Connected" status.<br>
+                            <strong>Start in PAPER mode first</strong> to test before using real money.
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Common Issues -->
+            <div style="margin-top:20px; padding:16px; background:var(--bg-secondary); border-radius:var(--radius-sm); border-left:3px solid var(--yellow);">
+                <div style="font-weight:600; color:var(--yellow); margin-bottom:8px;">Common Issues</div>
+                <ul style="font-size:13px; color:var(--text-secondary); margin:0; padding-left:20px; line-height:1.8;">
+                    <li><strong>"Invalid API Key"</strong> — Make sure you copied the FULL API key (no extra spaces, all characters).</li>
+                    <li><strong>"TOTP failed"</strong> — Ensure you entered the TOTP secret key (Base32 string), NOT the 6-digit code from your authenticator app.</li>
+                    <li><strong>Balance shows ₹0</strong> — Check if market hours are over. Some data may only refresh during market hours (9:15 AM - 3:30 PM).</li>
+                    <li><strong>Can't login to smartapi.angelone.in</strong> — Try clearing browser cache, use incognito mode, or try a different browser.</li>
+                </ul>
+            </div>
+        </div>
+    </main>
+
+    <!-- Toast -->
+    <div class="toast" id="toast"></div>
+
+    <script>
+        // Theme
+        function toggleTheme() {
+            const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+            document.documentElement.setAttribute('data-theme', isDark ? 'light' : 'dark');
+            document.getElementById('themeLabel').textContent = isDark ? 'Light Mode' : 'Dark Mode';
+            localStorage.setItem('theme', isDark ? 'light' : 'dark');
+        }
+
+        (function initTheme() {
+            const saved = localStorage.getItem('theme') || 'light';
+            document.documentElement.setAttribute('data-theme', saved);
+            document.getElementById('themeLabel').textContent = saved === 'dark' ? 'Dark Mode' : 'Light Mode';
+        })();
+
+        function showToast(msg, isError) {
+            const toast = document.getElementById('toast');
+            toast.textContent = msg;
+            toast.className = 'toast show' + (isError ? ' error' : '');
+            setTimeout(() => toast.className = 'toast', 3000);
+        }
+
+        // Fetch accounts
+        async function fetchAccounts() {
+            try {
+                const res = await fetch('/api/accounts');
+                if (!res.ok) throw new Error('Failed');
+                const data = await res.json();
+                renderAccounts(data.accounts || []);
+            } catch (err) {
+                console.error('Error fetching accounts:', err);
+                renderAccounts([]);
+            }
+        }
+
+        // Render account cards
+        function renderAccounts(accounts) {
+            const grid = document.getElementById('accountsGrid');
+            const empty = document.getElementById('emptyState');
+
+            if (!accounts.length) {
+                grid.innerHTML = '';
+                empty.style.display = 'block';
+                return;
+            }
+
+            empty.style.display = 'none';
+            grid.innerHTML = accounts.map(acc => {
+                const isActive = acc.is_active;
+                const isConnected = acc.is_connected;
+                return `
+                <div class="account-card ${isActive ? 'is-active' : ''}">
+                    <div class="account-header">
+                        <div>
+                            <div class="account-name">${escapeHtml(acc.name)}</div>
+                            <div class="account-client-id">Client ID: ${escapeHtml(acc.client_id)}</div>
+                        </div>
+                        <div class="account-badges">
+                            ${isActive ? '<span class="badge badge-active">Active</span>' : '<span class="badge badge-inactive">Inactive</span>'}
+                            ${isConnected ? '<span class="badge badge-connected">Connected</span>' : '<span class="badge badge-disconnected">Disconnected</span>'}
+                        </div>
+                    </div>
+                    <div class="account-funds">
+                        <div class="fund-item">
+                            <div class="fund-label">Available</div>
+                            <div class="fund-value positive">\u20B9${formatNum(acc.available_margin || 0)}</div>
+                        </div>
+                        <div class="fund-item">
+                            <div class="fund-label">Used</div>
+                            <div class="fund-value">\u20B9${formatNum(acc.used_margin || 0)}</div>
+                        </div>
+                        <div class="fund-item">
+                            <div class="fund-label">Total</div>
+                            <div class="fund-value">\u20B9${formatNum(acc.total_balance || 0)}</div>
+                        </div>
+                    </div>
+                    <div class="account-actions">
+                        ${!isActive ? `<button class="btn btn-sm btn-primary" onclick="switchAccount('${acc.id}')">Switch to This</button>` : ''}
+                        ${isConnected
+                            ? `<button class="btn btn-sm" onclick="disconnectAccount('${acc.id}')">Disconnect</button>`
+                            : `<button class="btn btn-sm btn-success" onclick="connectAccount('${acc.id}')">Connect</button>`}
+                        <button class="btn btn-sm btn-danger" onclick="removeAccount('${acc.id}', '${escapeHtml(acc.name)}')">Remove</button>
+                    </div>
+                </div>`;
+            }).join('');
+        }
+
+        function escapeHtml(str) {
+            const div = document.createElement('div');
+            div.textContent = str;
+            return div.innerHTML;
+        }
+
+        function formatNum(n) {
+            return Number(n).toLocaleString('en-IN');
+        }
+
+        // Add account
+        async function addAccount() {
+            const payload = {
+                name: document.getElementById('accName').value.trim(),
+                client_id: document.getElementById('accClientId').value.trim(),
+                pin: document.getElementById('accPin').value.trim(),
+                totp_key: document.getElementById('accTotp').value.trim(),
+                api_key: document.getElementById('accApiKey').value.trim(),
+                default_lots: parseInt(document.getElementById('accLots').value) || 1
+            };
+
+            if (!payload.name || !payload.client_id || !payload.api_key) {
+                showToast('Name, Client ID and API Key are required', true);
+                return;
+            }
+
+            try {
+                const res = await fetch('/api/accounts', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                if (!res.ok) {
+                    const err = await res.json();
+                    throw new Error(err.detail || 'Failed');
+                }
+                showToast('Account added successfully');
+                clearForm();
+                fetchAccounts();
+            } catch (err) {
+                showToast('Error: ' + err.message, true);
+            }
+        }
+
+        function clearForm() {
+            ['accName', 'accClientId', 'accPin', 'accTotp', 'accApiKey'].forEach(id => {
+                document.getElementById(id).value = '';
+            });
+            document.getElementById('accLots').value = '1';
+        }
+
+        // Account actions
+        async function switchAccount(id) {
+            try {
+                const res = await fetch(`/api/accounts/${id}/activate`, { method: 'POST' });
+                if (!res.ok) { const e = await res.json(); throw new Error(e.detail || 'Failed'); }
+                showToast('Switched active account');
+                fetchAccounts();
+            } catch (err) {
+                showToast('Error: ' + err.message, true);
+            }
+        }
+
+        async function connectAccount(id) {
+            try {
+                // First activate this account, then connect
+                await fetch(`/api/accounts/${id}/activate`, { method: 'POST' });
+                const res = await fetch('/api/accounts/connect', { method: 'POST' });
+                if (!res.ok) { const e = await res.json(); throw new Error(e.detail || 'Connection failed'); }
+                const data = await res.json();
+                showToast('Connected to AngelOne!');
+                fetchAccounts();
+            } catch (err) {
+                showToast('Error: ' + err.message, true);
+            }
+        }
+
+        async function disconnectAccount(id) {
+            try {
+                const res = await fetch('/api/accounts/disconnect', { method: 'POST' });
+                if (!res.ok) throw new Error('Failed');
+                showToast('Disconnected from AngelOne');
+                fetchAccounts();
+            } catch (err) {
+                showToast('Error disconnecting', true);
+            }
+        }
+
+        async function removeAccount(id, name) {
+            if (!confirm(`Remove account "${name}"? This cannot be undone.`)) return;
+            try {
+                const res = await fetch(`/api/accounts/${id}`, { method: 'DELETE' });
+                if (!res.ok) throw new Error('Failed');
+                showToast('Account removed');
+                fetchAccounts();
+            } catch (err) {
+                showToast('Error removing account', true);
+            }
+        }
+
+        // WebSocket
+        function connectWebSocket() {
+            const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+            const ws = new WebSocket(`${protocol}//${location.host}/ws`);
+
+            ws.onopen = () => {
+                document.getElementById('wsStatus').className = 'status-dot connected';
+                document.getElementById('wsStatusText').textContent = 'Connected';
+            };
+
+            ws.onclose = () => {
+                document.getElementById('wsStatus').className = 'status-dot disconnected';
+                document.getElementById('wsStatusText').textContent = 'Disconnected';
+                setTimeout(connectWebSocket, 3000);
+            };
+
+            ws.onerror = () => {
+                document.getElementById('wsStatus').className = 'status-dot disconnected';
+                document.getElementById('wsStatusText').textContent = 'Error';
+            };
+
+            ws.onmessage = (event) => {
+                try {
+                    const msg = JSON.parse(event.data);
+                    if (msg.type === 'update' && msg.connected !== undefined) {
+                        document.getElementById('brokerStatus').className =
+                            'status-dot ' + (msg.connected ? 'connected' : 'disconnected');
+                        document.getElementById('brokerStatusText').textContent =
+                            'AngelOne: ' + (msg.connected ? 'Connected' : 'Not Connected');
+                    }
+                    if (msg.type === 'account_update') {
+                        fetchAccounts();
+                    }
+                    if (msg.is_paper !== undefined) updateModeBadge(msg.is_paper);
+                } catch (e) {}
+            };
+        }
+
+        function updateModeBadge(isPaper) {
+            const badge = document.getElementById('modeBadge');
+            const text = document.getElementById('modeText');
+            if (!badge || !text) return;
+            if (isPaper) {
+                badge.className = 'mode-badge paper';
+                text.textContent = 'PAPER TRADE';
+            } else {
+                badge.className = 'mode-badge live';
+                text.textContent = 'LIVE TRADE';
+            }
+        }
+
+        function switchMode() {
+            const isPaper = document.getElementById('modeBadge').classList.contains('paper');
+            const goLive = isPaper;
+            if (goLive && !confirm('Switch to LIVE trading? Real orders will be placed with real money. Are you sure?')) return;
+            if (!goLive && !confirm('Switch to PAPER trading?')) return;
+            const endpoint = goLive ? '/api/mode/live' : '/api/mode/paper';
+            fetch(endpoint, {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({confirmation: true})
+            }).then(r => r.json()).then(data => {
+                if (data.ok) {
+                    updateModeBadge(data.mode === 'paper');
+                    if (typeof showToast === 'function') showToast('Switched to ' + data.mode.toUpperCase() + ' mode');
+                } else {
+                    alert(data.detail || 'Mode switch failed. Connect to AngelOne first for live mode.');
+                }
+            }).catch(e => alert('Error: ' + e.message));
+        }
+
+        // Init
+        connectWebSocket();
+        fetchAccounts();
+        fetch('/api/status').then(r => r.json()).then(data => {
+            updateModeBadge(data.is_paper);
+        }).catch(() => {});
+    </script>
+</body>
+</html>

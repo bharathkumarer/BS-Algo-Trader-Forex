@@ -1,0 +1,805 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Index Manager - BS Algo Trader</title>
+    <style>
+        :root {
+            --bg-primary: #F4F5FA;
+            --bg-secondary: #F4F5FA;
+            --bg-tertiary: #EEF0F6;
+            --bg-sidebar: #FFFFFF;
+            --bg-card: #FFFFFF;
+            --bg-hover: #EEF0F6;
+            --bg-active: rgba(0,120,180,0.10);
+            --text-primary: #1A1D2E;
+            --text-secondary: #8B90A8;
+            --text-muted: #8B90A8;
+            --border-color: #D8DCE8;
+            --accent: #6B4FE0;
+            --accent-light: rgba(107,79,224,0.10);
+            --green: #00874E;
+            --green-bg: rgba(0,135,78,0.10);
+            --red: #C4305A;
+            --red-bg: rgba(196,48,90,0.10);
+            --yellow: #9A6800;
+            --yellow-bg: rgba(154,104,0,0.10);
+            --cyan: #0078B4;
+            --shadow-sm: 0 1px 3px rgba(26,29,46,0.06);
+            --shadow-md: 0 4px 12px rgba(26,29,46,0.10);
+            --radius: 8px;
+            --radius-sm: 4px;
+            --sidebar-width: 220px;
+        }
+
+        [data-theme="dark"] {
+            --bg-primary: #0A0E1A;
+            --bg-secondary: #0A0E1A;
+            --bg-tertiary: #181E35;
+            --bg-sidebar: #12172B;
+            --bg-card: #12172B;
+            --bg-hover: #181E35;
+            --bg-active: rgba(0,212,255,0.12);
+            --text-primary: #E4E7F1;
+            --text-secondary: #5A6080;
+            --text-muted: #5A6080;
+            --border-color: #232940;
+            --accent: #7C5CFC;
+            --accent-light: rgba(124,92,252,0.12);
+            --green: #00E89D;
+            --green-bg: rgba(0,232,157,0.12);
+            --red: #FF5C8A;
+            --red-bg: rgba(255,92,138,0.12);
+            --yellow: #FFAA2E;
+            --yellow-bg: rgba(255,170,46,0.12);
+            --cyan: #00D4FF;
+            --shadow-sm: 0 1px 3px rgba(0,0,0,0.3);
+            --shadow-md: 0 4px 12px rgba(0,0,0,0.4);
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: var(--bg-secondary);
+            color: var(--text-primary);
+            display: flex;
+            min-height: 100vh;
+        }
+
+        .sidebar {
+            width: var(--sidebar-width);
+            background: var(--bg-sidebar);
+            border-right: 1px solid var(--border-color);
+            display: flex;
+            flex-direction: column;
+            position: fixed;
+            top: 0; left: 0; bottom: 0;
+            z-index: 100;
+        }
+
+        .sidebar-logo {
+            padding: 20px 16px;
+            font-weight: 700;
+            font-size: 16px;
+            color: var(--accent);
+            border-bottom: 1px solid var(--border-color);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .sidebar-logo .dot { width: 8px; height: 8px; background: var(--green); border-radius: 50%; }
+        .sidebar-nav { flex: 1; padding: 8px 0; }
+
+        .nav-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 10px 16px;
+            color: var(--text-secondary);
+            text-decoration: none;
+            font-size: 13px;
+            border-left: 3px solid transparent;
+            transition: all 0.15s;
+        }
+
+        .nav-item:hover { background: var(--bg-hover); color: var(--text-primary); }
+
+        .nav-item.active {
+            background: var(--bg-active);
+            color: var(--accent);
+            border-left-color: var(--accent);
+            font-weight: 600;
+        }
+
+        .nav-item .icon { width: 18px; text-align: center; font-size: 14px; }
+
+        .sidebar-footer {
+            padding: 12px 16px;
+            border-top: 1px solid var(--border-color);
+        }
+
+        .sidebar-status {
+            font-size: 11px;
+            color: var(--text-muted);
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            margin-bottom: 8px;
+        }
+
+        .status-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--text-muted); }
+        .status-dot.connected { background: var(--green); }
+        .status-dot.disconnected { background: var(--red); }
+
+        .theme-toggle {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-size: 12px;
+            color: var(--text-muted);
+            cursor: pointer;
+            padding: 6px 0;
+        }
+
+        .theme-toggle-switch {
+            width: 36px; height: 20px;
+            background: var(--border-color);
+            border-radius: 10px;
+            position: relative;
+            transition: background 0.2s;
+        }
+
+        .theme-toggle-switch::after {
+            content: '';
+            width: 16px; height: 16px;
+            background: white;
+            border-radius: 50%;
+            position: absolute;
+            top: 2px; left: 2px;
+            transition: transform 0.2s;
+        }
+
+        [data-theme="dark"] .theme-toggle-switch { background: var(--accent); }
+        [data-theme="dark"] .theme-toggle-switch::after { transform: translateX(16px); }
+
+        .mode-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 4px 10px;
+            border-radius: 12px;
+            font-size: 11px;
+            font-weight: 600;
+            margin-bottom: 8px;
+        }
+        .mode-badge.paper {
+            background: var(--yellow-bg, #fffbeb);
+            color: var(--yellow, #d97706);
+            border: 1px solid var(--yellow, #d97706);
+        }
+        .mode-badge.live {
+            background: var(--green-bg, #ecfdf5);
+            color: var(--green, #0d9f6e);
+            border: 1px solid var(--green, #0d9f6e);
+        }
+        .mode-badge .mode-dot {
+            width: 6px; height: 6px;
+            border-radius: 50%;
+            background: currentColor;
+        }
+
+        .main {
+            margin-left: var(--sidebar-width);
+            flex: 1;
+            padding: 24px;
+            min-height: 100vh;
+            max-width: 960px;
+        }
+
+        .page-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+
+        .page-header h1 { font-size: 22px; font-weight: 700; }
+
+        .btn {
+            padding: 8px 16px;
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-sm);
+            background: var(--bg-card);
+            color: var(--text-primary);
+            font-size: 13px;
+            cursor: pointer;
+            transition: all 0.15s;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .btn:hover { background: var(--bg-hover); }
+        .btn-primary { background: var(--accent); color: white; border-color: var(--accent); }
+        .btn-primary:hover { opacity: 0.9; }
+        .btn-danger { background: var(--red); color: white; border-color: var(--red); }
+        .btn-danger:hover { opacity: 0.9; }
+        .btn-sm { padding: 5px 10px; font-size: 12px; }
+
+        /* Add Index Form */
+        .add-form {
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius);
+            box-shadow: var(--shadow-sm);
+            padding: 20px;
+            margin-bottom: 20px;
+        }
+
+        .add-form h2 {
+            font-size: 15px;
+            font-weight: 600;
+            margin-bottom: 16px;
+        }
+
+        .form-row {
+            display: flex;
+            gap: 12px;
+            align-items: flex-end;
+            flex-wrap: wrap;
+        }
+
+        .form-group {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        .form-group label {
+            font-size: 12px;
+            font-weight: 500;
+            color: var(--text-secondary);
+        }
+
+        .form-group input,
+        .form-group select {
+            padding: 8px 10px;
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-sm);
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            font-size: 13px;
+            outline: none;
+        }
+
+        .form-group input:focus,
+        .form-group select:focus {
+            border-color: var(--accent);
+            box-shadow: 0 0 0 2px var(--accent-light);
+        }
+
+        /* Index Cards */
+        .indices-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 16px;
+        }
+
+        .index-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius);
+            box-shadow: var(--shadow-sm);
+            padding: 16px;
+            transition: box-shadow 0.15s;
+        }
+
+        .index-card:hover { box-shadow: var(--shadow-md); }
+
+        .index-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 12px;
+        }
+
+        .index-name {
+            font-size: 16px;
+            font-weight: 700;
+            color: var(--text-primary);
+        }
+
+        .index-symbol {
+            font-size: 12px;
+            color: var(--text-muted);
+            margin-top: 2px;
+        }
+
+        .index-badges { display: flex; gap: 6px; }
+
+        .badge {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 10px;
+            font-size: 11px;
+            font-weight: 600;
+        }
+
+        .badge-default { background: var(--accent-light); color: var(--accent); }
+        .badge-monitor { background: var(--yellow-bg); color: var(--yellow); }
+        .badge-enabled { background: var(--green-bg); color: var(--green); }
+        .badge-disabled { background: var(--bg-tertiary); color: var(--text-muted); }
+
+        .index-settings {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            margin: 12px 0;
+        }
+
+        .index-setting {
+            display: flex;
+            flex-direction: column;
+            gap: 3px;
+        }
+
+        .index-setting label {
+            font-size: 11px;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.3px;
+        }
+
+        .index-setting input,
+        .index-setting select {
+            padding: 5px 8px;
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-sm);
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            font-size: 12px;
+            outline: none;
+        }
+
+        .index-setting input:focus,
+        .index-setting select:focus {
+            border-color: var(--accent);
+        }
+
+        /* Toggle */
+        .toggle-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 6px 0;
+        }
+
+        .toggle-row span {
+            font-size: 12px;
+            color: var(--text-secondary);
+        }
+
+        .toggle-track {
+            width: 36px; height: 20px;
+            background: var(--border-color);
+            border-radius: 10px;
+            position: relative;
+            cursor: pointer;
+            transition: background 0.2s;
+            flex-shrink: 0;
+        }
+
+        .toggle-track.active { background: var(--green); }
+
+        .toggle-track::after {
+            content: '';
+            width: 16px; height: 16px;
+            background: white;
+            border-radius: 50%;
+            position: absolute;
+            top: 2px; left: 2px;
+            transition: transform 0.2s;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.2);
+        }
+
+        .toggle-track.active::after { transform: translateX(16px); }
+
+        .index-actions {
+            display: flex;
+            gap: 6px;
+            margin-top: 12px;
+            padding-top: 12px;
+            border-top: 1px solid var(--border-color);
+        }
+
+        .toast {
+            position: fixed;
+            bottom: 24px;
+            right: 24px;
+            padding: 12px 20px;
+            background: var(--green);
+            color: white;
+            border-radius: var(--radius);
+            font-size: 13px;
+            font-weight: 500;
+            box-shadow: var(--shadow-md);
+            transform: translateY(80px);
+            opacity: 0;
+            transition: all 0.3s;
+            z-index: 1000;
+        }
+
+        .toast.show { transform: translateY(0); opacity: 1; }
+        .toast.error { background: var(--red); }
+    </style>
+</head>
+<body>
+    <!-- Sidebar -->
+    <nav class="sidebar">
+        <div class="sidebar-logo">
+            <span class="dot"></span> BS Algo Trader
+        </div>
+        <div class="sidebar-nav">
+            <a href="/" class="nav-item"><span class="icon">&#9707;</span> Dashboard</a>
+            <a href="/orders" class="nav-item"><span class="icon">&#9783;</span> Order History</a>
+            <a href="/execution" class="nav-item"><span class="icon">&#9889;</span> Execution</a>
+            <a href="/settings" class="nav-item"><span class="icon">&#9881;</span> Indicator Settings</a>
+            <a href="/accounts" class="nav-item"><span class="icon">&#9656;</span> Accounts</a>
+            <a href="/indices" class="nav-item active"><span class="icon">&#9638;</span> Index Manager</a>
+            <a href="/performance" class="nav-item"><span class="icon">&#9670;</span> Performance</a>
+            <a href="/notifications" class="nav-item"><span class="icon">&#128276;</span> Notifications</a>
+        </div>
+        <div class="sidebar-footer">
+            <!-- Mode toggle on dashboard only -->
+            <div class="sidebar-status">
+                <span class="status-dot" id="brokerStatus"></span>
+                <span id="brokerStatusText">AngelOne: Not Connected</span>
+            </div>
+            <div class="theme-toggle" onclick="toggleTheme()">
+                <span id="themeLabel">Light Mode</span>
+                <div class="theme-toggle-switch"></div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Content -->
+    <main class="main">
+        <div class="page-header">
+            <h1>Index Manager</h1>
+        </div>
+
+        <!-- Add Index Form -->
+        <div class="add-form">
+            <h2>Add Index</h2>
+            <div class="form-row">
+                <div class="form-group">
+                    <label>Select Index</label>
+                    <select id="addIndexSelect" onchange="handleIndexSelect(this)">
+                        <option value="">-- Choose --</option>
+                        <option value="FINNIFTY">FINNIFTY</option>
+                        <option value="MIDCPNIFTY">MIDCPNIFTY</option>
+                        <option value="SENSEX">SENSEX</option>
+                        <option value="BANKEX">BANKEX</option>
+                        <option value="custom">Custom...</option>
+                    </select>
+                </div>
+                <div class="form-group" id="customSymbolGroup" style="display:none;">
+                    <label>Custom Symbol</label>
+                    <input type="text" id="customSymbol" placeholder="e.g. NIFTYIT">
+                </div>
+                <button class="btn btn-primary" onclick="addIndex()">Add Index</button>
+            </div>
+        </div>
+
+        <!-- Index Cards -->
+        <div class="indices-grid" id="indicesGrid">
+            <!-- Populated by JavaScript -->
+        </div>
+    </main>
+
+    <!-- Toast -->
+    <div class="toast" id="toast"></div>
+
+    <script>
+        // Theme
+        function toggleTheme() {
+            const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+            document.documentElement.setAttribute('data-theme', isDark ? 'light' : 'dark');
+            document.getElementById('themeLabel').textContent = isDark ? 'Light Mode' : 'Dark Mode';
+            localStorage.setItem('theme', isDark ? 'light' : 'dark');
+        }
+
+        (function initTheme() {
+            const saved = localStorage.getItem('theme') || 'light';
+            document.documentElement.setAttribute('data-theme', saved);
+            document.getElementById('themeLabel').textContent = saved === 'dark' ? 'Dark Mode' : 'Light Mode';
+        })();
+
+        function showToast(msg, isError) {
+            const toast = document.getElementById('toast');
+            toast.textContent = msg;
+            toast.className = 'toast show' + (isError ? ' error' : '');
+            setTimeout(() => toast.className = 'toast', 3000);
+        }
+
+        // Custom symbol toggle
+        function handleIndexSelect(sel) {
+            document.getElementById('customSymbolGroup').style.display =
+                sel.value === 'custom' ? 'flex' : 'none';
+        }
+
+        // Default index info
+        const DEFAULT_INDICES = ['NIFTY 50', 'BANKNIFTY'];
+        const MONITOR_ONLY = [];  // No hardcoded monitor-only — user can enable trading for any index
+
+        const LOT_SIZES = {
+            'NIFTY 50': 50,
+            'BANKNIFTY': 30,
+            'FINNIFTY': 40,
+            'MIDCPNIFTY': 75,
+            'SENSEX': 10,
+            'BANKEX': 15
+        };
+
+        // Fetch indices
+        async function fetchIndices() {
+            try {
+                const res = await fetch('/api/indices');
+                if (!res.ok) throw new Error('Failed');
+                const data = await res.json();
+                // API returns indices as object {symbol: config}, convert to array
+                const indicesObj = data.indices || {};
+                const indicesArr = Object.entries(indicesObj).map(([sym, cfg]) => ({symbol: sym, ...cfg}));
+                renderIndices(indicesArr);
+            } catch (err) {
+                console.error('Error fetching indices:', err);
+                // Show defaults on error
+                renderIndices([
+                    { symbol: 'NIFTY 50', name: 'Nifty 50', enabled: true, trade_enabled: true, lot_size: 50, lots: 1, timeframe: '5m', expiry_preference: 'weekly', is_default: true },
+                    { symbol: 'BANKNIFTY', name: 'Bank Nifty', enabled: true, trade_enabled: true, lot_size: 30, lots: 1, timeframe: '5m', expiry_preference: 'weekly', is_default: true }
+                ]);
+            }
+        }
+
+        // Render index cards
+        function renderIndices(indices) {
+            const grid = document.getElementById('indicesGrid');
+            grid.innerHTML = indices.map(idx => {
+                const isDefault = idx.is_default || DEFAULT_INDICES.includes(idx.symbol);
+                const isMonitor = idx.monitor_only || MONITOR_ONLY.includes(idx.symbol);
+                const symbol = idx.symbol;
+
+                return `
+                <div class="index-card" data-symbol="${symbol}">
+                    <div class="index-header">
+                        <div>
+                            <div class="index-name">${idx.name || symbol}</div>
+                            <div class="index-symbol">${symbol}</div>
+                        </div>
+                        <div class="index-badges">
+                            ${isDefault ? '<span class="badge badge-default">Default</span>' : ''}
+                            ${isMonitor ? '<span class="badge badge-monitor">Monitor Only</span>' : ''}
+                        </div>
+                    </div>
+
+                    <div class="toggle-row">
+                        <span>Enabled (monitor prices)</span>
+                        <div class="toggle-track ${idx.enabled ? 'active' : ''}"
+                             onclick="toggleIndexField('${symbol}', 'enabled', this)"></div>
+                    </div>
+
+                    ${!isMonitor ? `
+                    <div class="toggle-row">
+                        <span>Trade Enabled (algo can trade)</span>
+                        <div class="toggle-track ${idx.trade_enabled ? 'active' : ''}"
+                             onclick="toggleIndexField('${symbol}', 'trade_enabled', this)"></div>
+                    </div>
+                    ` : ''}
+
+                    <div class="index-settings">
+                        <div class="index-setting">
+                            <label>Lot Size</label>
+                            <input type="number" value="${idx.lot_size || LOT_SIZES[symbol] || 50}"
+                                   onchange="updateIndexField('${symbol}', 'lot_size', this.value)" readonly>
+                        </div>
+                        <div class="index-setting">
+                            <label>Lots</label>
+                            <input type="number" value="${idx.lots || 1}" min="1" max="100"
+                                   onchange="updateIndexField('${symbol}', 'lots', this.value)">
+                        </div>
+                        <div class="index-setting">
+                            <label>Timeframe</label>
+                            <select onchange="updateIndexField('${symbol}', 'timeframe', this.value)">
+                                <option value="1" ${idx.timeframe === '1' ? 'selected' : ''}>1 min</option>
+                                <option value="3" ${idx.timeframe === '3' ? 'selected' : ''}>3 min</option>
+                                <option value="5" ${idx.timeframe === '5' || !idx.timeframe ? 'selected' : ''}>5 min</option>
+                                <option value="15" ${idx.timeframe === '15' ? 'selected' : ''}>15 min</option>
+                                <option value="30" ${idx.timeframe === '30' ? 'selected' : ''}>30 min</option>
+                                <option value="60" ${idx.timeframe === '60' ? 'selected' : ''}>1 hour</option>
+                            </select>
+                        </div>
+                        ${!isMonitor ? `
+                        <div class="index-setting">
+                            <label>Expiry</label>
+                            <select onchange="updateIndexField('${symbol}', 'expiry_preference', this.value)">
+                                <option value="weekly" ${idx.expiry_preference === 'weekly' || !idx.expiry_preference ? 'selected' : ''}>Nearest Expiry</option>
+                                <option value="next_weekly" ${idx.expiry_preference === 'next_weekly' ? 'selected' : ''}>Next Week Expiry</option>
+                                <option value="monthly" ${idx.expiry_preference === 'monthly' ? 'selected' : ''}>Monthly Expiry</option>
+                            </select>
+                        </div>
+                        ` : ''}
+                    </div>
+
+                    ${!isDefault ? `
+                    <div class="index-actions">
+                        <button class="btn btn-sm btn-danger" onclick="removeIndex('${symbol}')">Remove Index</button>
+                    </div>
+                    ` : ''}
+                </div>`;
+            }).join('');
+        }
+
+        // Toggle boolean field
+        async function toggleIndexField(symbol, field, el) {
+            el.classList.toggle('active');
+            const value = el.classList.contains('active');
+            await updateIndexField(symbol, field, value);
+        }
+
+        // Update index field
+        async function updateIndexField(symbol, field, value) {
+            try {
+                // Convert numeric string values
+                if (['lots', 'lot_size'].includes(field)) value = parseInt(value);
+                const res = await fetch(`/api/indices/${encodeURIComponent(symbol)}`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ [field]: value })
+                });
+                if (!res.ok) throw new Error('Failed');
+                showToast(`${symbol} updated`);
+            } catch (err) {
+                showToast('Error updating index', true);
+            }
+        }
+
+        // Add index
+        async function addIndex() {
+            const sel = document.getElementById('addIndexSelect');
+            let symbol = sel.value;
+
+            if (symbol === 'custom') {
+                symbol = document.getElementById('customSymbol').value.trim().toUpperCase();
+                if (!symbol) { showToast('Enter a symbol', true); return; }
+            }
+
+            if (!symbol) { showToast('Select an index', true); return; }
+
+            try {
+                const res = await fetch('/api/indices', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        symbol: symbol,
+                        name: symbol,
+                        exchange: "NSE",
+                        lot_size: LOT_SIZES[symbol] || 50,
+                        lots: 1,
+                        timeframe: "5",
+                        expiry_preference: "weekly",
+                        enabled: true,
+                        trade_enabled: !MONITOR_ONLY.includes(symbol)
+                    })
+                });
+                if (!res.ok) {
+                    const err = await res.json();
+                    throw new Error(err.detail || 'Failed');
+                }
+                showToast(`${symbol} added`);
+                sel.value = '';
+                document.getElementById('customSymbolGroup').style.display = 'none';
+                fetchIndices();
+            } catch (err) {
+                showToast('Error: ' + err.message, true);
+            }
+        }
+
+        // Remove index
+        async function removeIndex(symbol) {
+            if (DEFAULT_INDICES.includes(symbol)) {
+                showToast('Cannot remove default index', true);
+                return;
+            }
+            if (!confirm(`Remove ${symbol}?`)) return;
+            try {
+                const res = await fetch(`/api/indices/${encodeURIComponent(symbol)}`, {
+                    method: 'DELETE'
+                });
+                if (!res.ok) throw new Error('Failed');
+                showToast(`${symbol} removed`);
+                fetchIndices();
+            } catch (err) {
+                showToast('Error removing index', true);
+            }
+        }
+
+        // WebSocket
+        function connectWebSocket() {
+            const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+            const ws = new WebSocket(`${protocol}//${location.host}/ws`);
+
+            ws.onopen = () => {
+                document.getElementById('wsStatus').className = 'status-dot connected';
+                document.getElementById('wsStatusText').textContent = 'Connected';
+            };
+
+            ws.onclose = () => {
+                document.getElementById('wsStatus').className = 'status-dot disconnected';
+                document.getElementById('wsStatusText').textContent = 'Disconnected';
+                setTimeout(connectWebSocket, 3000);
+            };
+
+            ws.onerror = () => {
+                document.getElementById('wsStatus').className = 'status-dot disconnected';
+                document.getElementById('wsStatusText').textContent = 'Error';
+            };
+
+            ws.onmessage = (event) => {
+                try {
+                    const msg = JSON.parse(event.data);
+                    if (msg.type === 'update' && msg.connected !== undefined) {
+                        document.getElementById('brokerStatus').className =
+                            'status-dot ' + (msg.connected ? 'connected' : 'disconnected');
+                        document.getElementById('brokerStatusText').textContent =
+                            'AngelOne: ' + (msg.connected ? 'Connected' : 'Not Connected');
+                    }
+                    if (msg.is_paper !== undefined) updateModeBadge(msg.is_paper);
+                } catch (e) {}
+            };
+        }
+
+        function updateModeBadge(isPaper) {
+            const badge = document.getElementById('modeBadge');
+            const text = document.getElementById('modeText');
+            if (!badge || !text) return;
+            if (isPaper) {
+                badge.className = 'mode-badge paper';
+                text.textContent = 'PAPER TRADE';
+            } else {
+                badge.className = 'mode-badge live';
+                text.textContent = 'LIVE TRADE';
+            }
+        }
+
+        function switchMode() {
+            const isPaper = document.getElementById('modeBadge').classList.contains('paper');
+            const goLive = isPaper;
+            if (goLive && !confirm('Switch to LIVE trading? Real orders will be placed with real money. Are you sure?')) return;
+            if (!goLive && !confirm('Switch to PAPER trading?')) return;
+            const endpoint = goLive ? '/api/mode/live' : '/api/mode/paper';
+            fetch(endpoint, {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({confirmation: true})
+            }).then(r => r.json()).then(data => {
+                if (data.ok) {
+                    updateModeBadge(data.mode === 'paper');
+                    if (typeof showToast === 'function') showToast('Switched to ' + data.mode.toUpperCase() + ' mode');
+                } else {
+                    alert(data.detail || 'Mode switch failed. Connect to AngelOne first for live mode.');
+                }
+            }).catch(e => alert('Error: ' + e.message));
+        }
+
+        // Init
+        connectWebSocket();
+        fetchIndices();
+        fetch('/api/status').then(r => r.json()).then(data => {
+            updateModeBadge(data.is_paper);
+        }).catch(() => {});
+    </script>
+</body>
+</html>

@@ -1,0 +1,957 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Indicator Settings - BS Algo Trader</title>
+    <style>
+        :root {
+            --bg-primary: #F4F5FA;
+            --bg-secondary: #F4F5FA;
+            --bg-tertiary: #EEF0F6;
+            --bg-sidebar: #FFFFFF;
+            --bg-card: #FFFFFF;
+            --bg-hover: #EEF0F6;
+            --bg-active: rgba(0,120,180,0.10);
+            --text-primary: #1A1D2E;
+            --text-secondary: #8B90A8;
+            --text-muted: #8B90A8;
+            --border-color: #D8DCE8;
+            --accent: #6B4FE0;
+            --accent-light: rgba(107,79,224,0.10);
+            --green: #00874E;
+            --green-bg: rgba(0,135,78,0.10);
+            --red: #C4305A;
+            --red-bg: rgba(196,48,90,0.10);
+            --yellow: #9A6800;
+            --yellow-bg: rgba(154,104,0,0.10);
+            --cyan: #0078B4;
+            --shadow-sm: 0 1px 3px rgba(26,29,46,0.06);
+            --shadow-md: 0 4px 12px rgba(26,29,46,0.10);
+            --radius: 8px;
+            --radius-sm: 4px;
+            --sidebar-width: 220px;
+        }
+
+        [data-theme="dark"] {
+            --bg-primary: #0A0E1A;
+            --bg-secondary: #0A0E1A;
+            --bg-tertiary: #181E35;
+            --bg-sidebar: #12172B;
+            --bg-card: #12172B;
+            --bg-hover: #181E35;
+            --bg-active: rgba(0,212,255,0.12);
+            --text-primary: #E4E7F1;
+            --text-secondary: #5A6080;
+            --text-muted: #5A6080;
+            --border-color: #232940;
+            --accent: #7C5CFC;
+            --accent-light: rgba(124,92,252,0.12);
+            --green: #00E89D;
+            --green-bg: rgba(0,232,157,0.12);
+            --red: #FF5C8A;
+            --red-bg: rgba(255,92,138,0.12);
+            --yellow: #FFAA2E;
+            --yellow-bg: rgba(255,170,46,0.12);
+            --cyan: #00D4FF;
+            --shadow-sm: 0 1px 3px rgba(0,0,0,0.3);
+            --shadow-md: 0 4px 12px rgba(0,0,0,0.4);
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: var(--bg-secondary);
+            color: var(--text-primary);
+            display: flex;
+            min-height: 100vh;
+        }
+
+        .sidebar {
+            width: var(--sidebar-width);
+            background: var(--bg-sidebar);
+            border-right: 1px solid var(--border-color);
+            display: flex;
+            flex-direction: column;
+            position: fixed;
+            top: 0; left: 0; bottom: 0;
+            z-index: 100;
+        }
+
+        .sidebar-logo {
+            padding: 20px 16px;
+            font-weight: 700;
+            font-size: 16px;
+            color: var(--accent);
+            border-bottom: 1px solid var(--border-color);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .sidebar-logo .dot { width: 8px; height: 8px; background: var(--green); border-radius: 50%; }
+        .sidebar-nav { flex: 1; padding: 8px 0; }
+
+        .nav-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 10px 16px;
+            color: var(--text-secondary);
+            text-decoration: none;
+            font-size: 13px;
+            border-left: 3px solid transparent;
+            transition: all 0.15s;
+        }
+
+        .nav-item:hover { background: var(--bg-hover); color: var(--text-primary); }
+
+        .nav-item.active {
+            background: var(--bg-active);
+            color: var(--accent);
+            border-left-color: var(--accent);
+            font-weight: 600;
+        }
+
+        .nav-item .icon { width: 18px; text-align: center; font-size: 14px; }
+
+        .sidebar-footer {
+            padding: 12px 16px;
+            border-top: 1px solid var(--border-color);
+        }
+
+        .sidebar-status {
+            font-size: 11px;
+            color: var(--text-muted);
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            margin-bottom: 8px;
+        }
+
+        .status-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--text-muted); }
+        .status-dot.connected { background: var(--green); }
+        .status-dot.disconnected { background: var(--red); }
+
+        .theme-toggle {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-size: 12px;
+            color: var(--text-muted);
+            cursor: pointer;
+            padding: 6px 0;
+        }
+
+        .theme-toggle-switch {
+            width: 36px; height: 20px;
+            background: var(--border-color);
+            border-radius: 10px;
+            position: relative;
+            transition: background 0.2s;
+        }
+
+        .theme-toggle-switch::after {
+            content: '';
+            width: 16px; height: 16px;
+            background: white;
+            border-radius: 50%;
+            position: absolute;
+            top: 2px; left: 2px;
+            transition: transform 0.2s;
+        }
+
+        [data-theme="dark"] .theme-toggle-switch { background: var(--accent); }
+        [data-theme="dark"] .theme-toggle-switch::after { transform: translateX(16px); }
+
+        .mode-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 4px 10px;
+            border-radius: 12px;
+            font-size: 11px;
+            font-weight: 600;
+            margin-bottom: 8px;
+        }
+        .mode-badge.paper {
+            background: var(--yellow-bg, #fffbeb);
+            color: var(--yellow, #d97706);
+            border: 1px solid var(--yellow, #d97706);
+        }
+        .mode-badge.live {
+            background: var(--green-bg, #ecfdf5);
+            color: var(--green, #0d9f6e);
+            border: 1px solid var(--green, #0d9f6e);
+        }
+        .mode-badge .mode-dot {
+            width: 6px; height: 6px;
+            border-radius: 50%;
+            background: currentColor;
+        }
+
+        .main {
+            margin-left: var(--sidebar-width);
+            flex: 1;
+            padding: 24px;
+            min-height: 100vh;
+            max-width: 900px;
+        }
+
+        .page-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+
+        .page-header h1 { font-size: 22px; font-weight: 700; }
+        .page-header-actions { display: flex; gap: 8px; }
+
+        .btn {
+            padding: 8px 16px;
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-sm);
+            background: var(--bg-card);
+            color: var(--text-primary);
+            font-size: 13px;
+            cursor: pointer;
+            transition: all 0.15s;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .btn:hover { background: var(--bg-hover); }
+        .btn-primary { background: var(--accent); color: white; border-color: var(--accent); }
+        .btn-primary:hover { opacity: 0.9; }
+        .btn-danger { background: var(--red); color: white; border-color: var(--red); }
+        .btn-danger:hover { opacity: 0.9; }
+
+        /* Settings sections */
+        .settings-section {
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius);
+            box-shadow: var(--shadow-sm);
+            margin-bottom: 16px;
+            overflow: hidden;
+        }
+
+        .section-header {
+            padding: 14px 16px;
+            font-weight: 600;
+            font-size: 14px;
+            color: var(--text-primary);
+            background: var(--bg-tertiary);
+            border-bottom: 1px solid var(--border-color);
+            cursor: pointer;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            user-select: none;
+        }
+
+        .section-header .chevron {
+            font-size: 12px;
+            color: var(--text-muted);
+            transition: transform 0.2s;
+        }
+
+        .section-header.collapsed .chevron { transform: rotate(-90deg); }
+
+        .section-body {
+            padding: 16px;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 14px;
+        }
+
+        .section-body.collapsed { display: none; }
+
+        .form-group {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        .form-group.full-width { grid-column: 1 / -1; }
+
+        .form-group label {
+            font-size: 12px;
+            font-weight: 500;
+            color: var(--text-secondary);
+        }
+
+        .form-group input,
+        .form-group select {
+            padding: 8px 10px;
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-sm);
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            font-size: 13px;
+            outline: none;
+            transition: border-color 0.15s;
+        }
+
+        .form-group input:focus,
+        .form-group select:focus {
+            border-color: var(--accent);
+            box-shadow: 0 0 0 2px var(--accent-light);
+        }
+
+        .form-group input[type="number"] { width: 100%; }
+
+        .form-group .hint {
+            font-size: 11px;
+            color: var(--text-muted);
+        }
+
+        /* Checkbox row */
+        .checkbox-group {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 4px 0;
+        }
+
+        .checkbox-group input[type="checkbox"] {
+            width: 16px; height: 16px;
+            accent-color: var(--accent);
+        }
+
+        .checkbox-group label {
+            font-size: 13px;
+            color: var(--text-primary);
+            cursor: pointer;
+        }
+
+        /* Presets */
+        .presets-row {
+            display: flex;
+            gap: 10px;
+            align-items: flex-end;
+            flex-wrap: wrap;
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius);
+            padding: 16px;
+            margin-bottom: 16px;
+            box-shadow: var(--shadow-sm);
+        }
+
+        .presets-row .form-group { min-width: 180px; }
+
+        /* Toast notification */
+        .toast {
+            position: fixed;
+            bottom: 24px;
+            right: 24px;
+            padding: 12px 20px;
+            background: var(--green);
+            color: white;
+            border-radius: var(--radius);
+            font-size: 13px;
+            font-weight: 500;
+            box-shadow: var(--shadow-md);
+            transform: translateY(80px);
+            opacity: 0;
+            transition: all 0.3s;
+            z-index: 1000;
+        }
+
+        .toast.show { transform: translateY(0); opacity: 1; }
+        .toast.error { background: var(--red); }
+    </style>
+</head>
+<body>
+    <!-- Sidebar -->
+    <nav class="sidebar">
+        <div class="sidebar-logo">
+            <span class="dot"></span> BS Algo Trader
+        </div>
+        <div class="sidebar-nav">
+            <a href="/" class="nav-item"><span class="icon">&#9707;</span> Dashboard</a>
+            <a href="/orders" class="nav-item"><span class="icon">&#9783;</span> Order History</a>
+            <a href="/execution" class="nav-item"><span class="icon">&#9889;</span> Execution</a>
+            <a href="/settings" class="nav-item active"><span class="icon">&#9881;</span> Indicator Settings</a>
+            <a href="/accounts" class="nav-item"><span class="icon">&#9656;</span> Accounts</a>
+            <a href="/indices" class="nav-item"><span class="icon">&#9638;</span> Index Manager</a>
+            <a href="/performance" class="nav-item"><span class="icon">&#9670;</span> Performance</a>
+            <a href="/notifications" class="nav-item"><span class="icon">&#128276;</span> Notifications</a>
+        </div>
+        <div class="sidebar-footer">
+            <!-- Mode toggle on dashboard only -->
+            <div class="sidebar-status">
+                <span class="status-dot" id="brokerStatus"></span>
+                <span id="brokerStatusText">AngelOne: Not Connected</span>
+            </div>
+            <div class="theme-toggle" onclick="toggleTheme()">
+                <span id="themeLabel">Light Mode</span>
+                <div class="theme-toggle-switch"></div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Content -->
+    <main class="main">
+        <div class="page-header">
+            <h1>Indicator Settings</h1>
+            <div class="page-header-actions">
+                <button class="btn" onclick="resetDefaults()">Reset Defaults</button>
+                <button class="btn btn-primary" onclick="saveSettings()">Save Settings</button>
+            </div>
+        </div>
+
+        <!-- Presets -->
+        <div class="presets-row">
+            <div class="form-group">
+                <label>Load Preset</label>
+                <select id="presetSelect" onchange="loadPreset(this.value)">
+                    <option value="">-- Select Preset --</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label>Save As Preset</label>
+                <input type="text" id="presetName" placeholder="My Scalping Setup">
+            </div>
+            <button class="btn btn-primary" onclick="savePreset()">Save Preset</button>
+            <button class="btn btn-danger" onclick="deletePreset()">Delete Selected</button>
+        </div>
+
+        <!-- Trading Mode -->
+        <div class="settings-section">
+            <div class="section-header" onclick="toggleSection(this)">
+                Trading Mode <span class="chevron">&#9660;</span>
+            </div>
+            <div class="section-body">
+                <div class="form-group">
+                    <label>Trading Mode</label>
+                    <select id="trading_mode">
+                        <option value="Scalping">Scalping</option>
+                        <option value="Swing" selected>Swing</option>
+                        <option value="Positional">Positional</option>
+                        <option value="Investment">Investment</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Risk (R)</label>
+                    <input type="number" id="risk_unit" value="1.0" step="0.1" min="0.5" max="10">
+                    <span class="hint">Risk side of R:R. For 1:1.8, set 1</span>
+                </div>
+                <div class="form-group">
+                    <label>Reward (R)</label>
+                    <input type="number" id="reward_unit" value="2.0" step="0.1" min="0.5" max="10">
+                    <span class="hint">Reward side of R:R. For 1:1.8, set 1.8</span>
+                </div>
+                <div class="form-group">
+                    <label>Min Confluence Factors</label>
+                    <input type="number" id="min_confluence" value="2" step="1" min="1" max="6">
+                    <span class="hint">Minimum factors needed for ICT signal (1-6)</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- UT Bot -->
+        <div class="settings-section">
+            <div class="section-header" onclick="toggleSection(this)">
+                UT Bot Settings <span class="chevron">&#9660;</span>
+            </div>
+            <div class="section-body">
+                <div class="form-group">
+                    <label>Key Value (Sensitivity)</label>
+                    <input type="number" id="ut_key_value" value="1.0" step="0.1" min="0.1" max="10">
+                    <span class="hint">Higher = less signals, more reliable</span>
+                </div>
+                <div class="form-group">
+                    <label>ATR Period</label>
+                    <input type="number" id="ut_atr_period" value="10" min="1" max="100">
+                </div>
+                <div class="form-group full-width">
+                    <div class="checkbox-group">
+                        <input type="checkbox" id="ut_filter" checked>
+                        <label for="ut_filter">Enable UT Bot Filter (gate on all signals)</label>
+                    </div>
+                </div>
+                <div class="form-group full-width">
+                    <div class="checkbox-group">
+                        <input type="checkbox" id="ut_signals" checked>
+                        <label for="ut_signals">Show UT Bot Crossover Signals</label>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Trend / EMAs -->
+        <div class="settings-section">
+            <div class="section-header" onclick="toggleSection(this)">
+                Trend / EMAs <span class="chevron">&#9660;</span>
+            </div>
+            <div class="section-body">
+                <div class="form-group">
+                    <label>Fast EMA</label>
+                    <input type="number" id="ema_fast" value="9" min="1" max="200">
+                </div>
+                <div class="form-group">
+                    <label>Mid EMA</label>
+                    <input type="number" id="ema_mid" value="21" min="1" max="200">
+                </div>
+                <div class="form-group">
+                    <label>Slow EMA (Trend)</label>
+                    <input type="number" id="ema_slow" value="50" min="1" max="500">
+                </div>
+                <div class="form-group">
+                    <label>HTF EMA</label>
+                    <input type="number" id="ema_htf" value="200" min="1" max="500">
+                </div>
+            </div>
+        </div>
+
+        <!-- Structure -->
+        <div class="settings-section">
+            <div class="section-header" onclick="toggleSection(this)">
+                Market Structure <span class="chevron">&#9660;</span>
+            </div>
+            <div class="section-body">
+                <div class="form-group">
+                    <label>Pivot Length</label>
+                    <input type="number" id="pivot_length" value="5" min="1" max="50">
+                    <span class="hint">Lookback for swing high/low pivots</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- RSI & MACD -->
+        <div class="settings-section">
+            <div class="section-header" onclick="toggleSection(this)">
+                Indicators (RSI / MACD) <span class="chevron">&#9660;</span>
+            </div>
+            <div class="section-body">
+                <div class="form-group">
+                    <label>RSI Length</label>
+                    <input type="number" id="rsi_length" value="14" min="2" max="100">
+                </div>
+                <div class="form-group">
+                    <label>RSI Overbought</label>
+                    <input type="number" id="rsi_ob" value="70" min="50" max="95">
+                </div>
+                <div class="form-group">
+                    <label>RSI Oversold</label>
+                    <input type="number" id="rsi_os" value="30" min="5" max="50">
+                </div>
+                <div class="form-group">
+                    <label>RSI Divergence Lookback</label>
+                    <input type="number" id="rsi_div_lookback" value="14" min="5" max="50">
+                </div>
+                <div class="form-group">
+                    <label>MACD Fast</label>
+                    <input type="number" id="macd_fast" value="12" min="1" max="50">
+                </div>
+                <div class="form-group">
+                    <label>MACD Slow</label>
+                    <input type="number" id="macd_slow" value="26" min="1" max="100">
+                </div>
+                <div class="form-group">
+                    <label>MACD Signal</label>
+                    <input type="number" id="macd_signal" value="9" min="1" max="50">
+                </div>
+            </div>
+        </div>
+
+        <!-- Volume -->
+        <div class="settings-section">
+            <div class="section-header" onclick="toggleSection(this)">
+                Volume <span class="chevron">&#9660;</span>
+            </div>
+            <div class="section-body">
+                <div class="form-group">
+                    <label>Average Volume Length</label>
+                    <input type="number" id="vol_avg_length" value="20" min="1" max="200">
+                </div>
+                <div class="form-group">
+                    <label>Volume Spike Threshold</label>
+                    <input type="number" id="vol_spike_threshold" value="1.5" step="0.1" min="1.0" max="5.0">
+                    <span class="hint">Multiplier above average to flag spike</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Risk / ATR -->
+        <div class="settings-section">
+            <div class="section-header" onclick="toggleSection(this)">
+                Risk / ATR <span class="chevron">&#9660;</span>
+            </div>
+            <div class="section-body">
+                <div class="form-group">
+                    <label>ATR Length</label>
+                    <input type="number" id="atr_length" value="14" min="1" max="100">
+                </div>
+                <div class="form-group">
+                    <label>SL Multiplier (x ATR)</label>
+                    <input type="number" id="sl_multiplier" value="1.5" step="0.1" min="0.5" max="5.0">
+                </div>
+                <div class="form-group">
+                    <label>Trailing ATR Multiplier</label>
+                    <input type="number" id="trailing_atr_mult" value="1.0" step="0.1" min="0.5" max="5.0">
+                </div>
+                <div class="form-group full-width">
+                    <div class="checkbox-group">
+                        <input type="checkbox" id="use_trailing" checked>
+                        <label for="use_trailing">Use Trailing Stop Loss</label>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Quality Filters -->
+        <div class="settings-section">
+            <div class="section-header" onclick="toggleSection(this)">
+                Quality Filters <span class="chevron">&#9660;</span>
+            </div>
+            <div class="section-body">
+                <div class="form-group full-width">
+                    <div class="checkbox-group">
+                        <input type="checkbox" id="filter_trend_align" checked>
+                        <label for="filter_trend_align">Require Trend Alignment</label>
+                    </div>
+                </div>
+                <div class="form-group full-width">
+                    <div class="checkbox-group">
+                        <input type="checkbox" id="filter_candle_confirm" checked>
+                        <label for="filter_candle_confirm">Require Candle Confirmation</label>
+                    </div>
+                </div>
+                <div class="form-group full-width">
+                    <div class="checkbox-group">
+                        <input type="checkbox" id="filter_ranging">
+                        <label for="filter_ranging">Filter Out Ranging Markets (ADX based)</label>
+                    </div>
+                </div>
+                <div class="form-group full-width">
+                    <div class="checkbox-group">
+                        <input type="checkbox" id="filter_volume" checked>
+                        <label for="filter_volume">Require Above-Average Volume</label>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Options -->
+        <div class="settings-section">
+            <div class="section-header" onclick="toggleSection(this)">
+                Options (Strike Selection) <span class="chevron">&#9660;</span>
+            </div>
+            <div class="section-body">
+                <div class="form-group">
+                    <label>Min Delta</label>
+                    <input type="number" id="opt_delta_min" value="0.40" step="0.01" min="0.1" max="0.9">
+                </div>
+                <div class="form-group">
+                    <label>Max Delta</label>
+                    <input type="number" id="opt_delta_max" value="0.60" step="0.01" min="0.1" max="0.9">
+                </div>
+                <div class="form-group">
+                    <label>Max Theta (absolute)</label>
+                    <input type="number" id="opt_theta_max" value="10" step="0.5" min="1" max="50">
+                </div>
+                <div class="form-group">
+                    <label>Expiry Preference</label>
+                    <select id="opt_expiry_pref">
+                        <option value="weekly" selected>Nearest Expiry</option>
+                        <option value="next_weekly">Next Week Expiry</option>
+                        <option value="monthly">Monthly Expiry</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Min Open Interest</label>
+                    <input type="number" id="opt_min_oi" value="1000" step="100" min="0">
+                </div>
+                <div class="form-group">
+                    <label>Max Bid-Ask Spread (%)</label>
+                    <input type="number" id="opt_max_spread" value="2.0" step="0.1" min="0.1" max="10">
+                </div>
+            </div>
+        </div>
+
+    </main>
+
+    <!-- Toast -->
+    <div class="toast" id="toast"></div>
+
+    <script>
+        // Theme
+        function toggleTheme() {
+            const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+            document.documentElement.setAttribute('data-theme', isDark ? 'light' : 'dark');
+            document.getElementById('themeLabel').textContent = isDark ? 'Light Mode' : 'Dark Mode';
+            localStorage.setItem('theme', isDark ? 'light' : 'dark');
+        }
+
+        (function initTheme() {
+            const saved = localStorage.getItem('theme') || 'light';
+            document.documentElement.setAttribute('data-theme', saved);
+            document.getElementById('themeLabel').textContent = saved === 'dark' ? 'Dark Mode' : 'Light Mode';
+        })();
+
+        // Toast
+        function showToast(msg, isError) {
+            const toast = document.getElementById('toast');
+            toast.textContent = msg;
+            toast.className = 'toast show' + (isError ? ' error' : '');
+            setTimeout(() => toast.className = 'toast', 3000);
+        }
+
+        // Section collapse
+        function toggleSection(header) {
+            header.classList.toggle('collapsed');
+            header.nextElementSibling.classList.toggle('collapsed');
+        }
+
+        // Maps form element IDs to API setting keys and types
+        const SETTING_FIELDS = {
+            trading_mode:        { key: 'mode',                type: 'select' },
+            risk_unit:           { key: 'risk_unit',           type: 'number' },
+            reward_unit:         { key: 'reward_unit',         type: 'number' },
+            min_confluence:      { key: 'min_confluence',      type: 'number' },
+            ut_key_value:        { key: 'ut_key_value',        type: 'number' },
+            ut_atr_period:       { key: 'ut_atr_period',       type: 'number' },
+            ut_filter:           { key: 'ut_bot_as_filter',    type: 'checkbox' },
+            ut_signals:          { key: 'ut_bot_signals',      type: 'checkbox' },
+            ema_fast:            { key: 'ema_fast',            type: 'number' },
+            ema_mid:             { key: 'ema_mid',             type: 'number' },
+            ema_slow:            { key: 'ema_slow',            type: 'number' },
+            ema_htf:             { key: 'ema_htf',             type: 'number' },
+            pivot_length:        { key: 'struct_len',          type: 'number' },
+            rsi_length:          { key: 'rsi_len',             type: 'number' },
+            rsi_ob:              { key: 'rsi_ob',              type: 'number' },
+            rsi_os:              { key: 'rsi_os',              type: 'number' },
+            rsi_div_lookback:    { key: 'rsi_div_lookback',    type: 'number' },
+            macd_fast:           { key: 'macd_fast',           type: 'number' },
+            macd_slow:           { key: 'macd_slow',           type: 'number' },
+            macd_signal:         { key: 'macd_signal',         type: 'number' },
+            vol_avg_length:      { key: 'vol_avg_len',         type: 'number' },
+            vol_spike_threshold: { key: 'vol_spike_thresh',    type: 'number' },
+            atr_length:          { key: 'atr_len',             type: 'number' },
+            sl_multiplier:       { key: 'sl_mult',             type: 'number' },
+            trailing_atr_mult:   { key: 'atr_multi',           type: 'number' },
+            use_trailing:        { key: 'use_trailing',        type: 'checkbox' },
+            filter_trend_align:  { key: 'require_trend_align', type: 'checkbox' },
+            filter_candle_confirm:{ key: 'require_candle_conf', type: 'checkbox' },
+            filter_ranging:      { key: 'block_ranging',       type: 'checkbox' },
+            filter_volume:       { key: 'filter_low_volume',   type: 'checkbox' },
+            div_freshness:       { key: 'div_freshness',       type: 'number' },
+            opt_delta_min:       { key: 'delta_min',           type: 'number' },
+            opt_delta_max:       { key: 'delta_max',           type: 'number' },
+            opt_theta_max:       { key: 'theta_max',           type: 'number' },
+            opt_expiry_pref:     { key: 'expiry_preference',   type: 'select' },
+            opt_min_oi:          { key: 'min_open_interest',   type: 'number' },
+            opt_max_spread:      { key: 'max_bid_ask_spread',  type: 'number' },
+            candle_timeframe:    { key: 'candle_timeframe',    type: 'select' }
+        };
+
+        // Collect form values using API keys
+        function collectSettings() {
+            const settings = {};
+            for (const [id, field] of Object.entries(SETTING_FIELDS)) {
+                const el = document.getElementById(id);
+                if (!el) continue;
+                if (field.type === 'checkbox') {
+                    settings[field.key] = el.checked;
+                } else if (field.type === 'number') {
+                    settings[field.key] = parseFloat(el.value);
+                } else {
+                    settings[field.key] = el.value;
+                }
+            }
+            return settings;
+        }
+
+        // Populate form from API data (uses field.key to read from data)
+        function populateSettings(data) {
+            for (const [id, field] of Object.entries(SETTING_FIELDS)) {
+                const el = document.getElementById(id);
+                if (!el || data[field.key] === undefined) continue;
+                if (field.type === 'checkbox') {
+                    el.checked = data[field.key];
+                } else {
+                    el.value = data[field.key];
+                }
+            }
+        }
+
+        // Fetch settings
+        async function fetchSettings() {
+            try {
+                const res = await fetch('/api/settings');
+                if (!res.ok) throw new Error('Failed');
+                const data = await res.json();
+                if (data.settings) populateSettings(data.settings);
+                if (data.presets) renderPresets(data.presets);
+            } catch (err) {
+                console.error('Error fetching settings:', err);
+            }
+        }
+
+        // Save settings
+        async function saveSettings() {
+            try {
+                const res = await fetch('/api/settings', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(collectSettings())
+                });
+                if (!res.ok) throw new Error('Failed');
+                showToast('Settings saved successfully');
+            } catch (err) {
+                showToast('Error saving settings', true);
+            }
+        }
+
+        // Reset defaults
+        async function resetDefaults() {
+            if (!confirm('Reset all settings to defaults?')) return;
+            try {
+                const res = await fetch('/api/settings/defaults');
+                if (!res.ok) throw new Error('Failed');
+                const data = await res.json();
+                populateSettings(data);
+                showToast('Settings reset to defaults');
+            } catch (err) {
+                showToast('Error resetting settings', true);
+            }
+        }
+
+        // Presets
+        function renderPresets(presets) {
+            const sel = document.getElementById('presetSelect');
+            sel.innerHTML = '<option value="">-- Select Preset --</option>';
+            (presets || []).forEach(p => {
+                sel.innerHTML += `<option value="${p.name}">${p.name}</option>`;
+            });
+        }
+
+        async function loadPreset(name) {
+            if (!name) return;
+            try {
+                const res = await fetch(`/api/settings/presets/${encodeURIComponent(name)}`);
+                if (!res.ok) throw new Error('Failed');
+                const data = await res.json();
+                populateSettings(data);
+                showToast(`Preset "${name}" loaded`);
+            } catch (err) {
+                showToast('Error loading preset', true);
+            }
+        }
+
+        async function savePreset() {
+            const name = document.getElementById('presetName').value.trim();
+            if (!name) { showToast('Enter a preset name', true); return; }
+            try {
+                const res = await fetch('/api/settings/presets/' + encodeURIComponent(name), {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(collectSettings())
+                });
+                if (!res.ok) throw new Error('Failed');
+                showToast(`Preset "${name}" saved`);
+                fetchSettings(); // refresh preset list
+            } catch (err) {
+                showToast('Error saving preset', true);
+            }
+        }
+
+        async function deletePreset() {
+            const name = document.getElementById('presetSelect').value;
+            if (!name) { showToast('Select a preset first', true); return; }
+            if (!confirm(`Delete preset "${name}"?`)) return;
+            try {
+                const res = await fetch(`/api/settings/presets/${encodeURIComponent(name)}`, {
+                    method: 'DELETE'
+                });
+                if (!res.ok) throw new Error('Failed');
+                showToast(`Preset "${name}" deleted`);
+                fetchSettings();
+            } catch (err) {
+                showToast('Error deleting preset', true);
+            }
+        }
+
+        // WebSocket
+        function connectWebSocket() {
+            const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+            const ws = new WebSocket(`${protocol}//${location.host}/ws`);
+
+            ws.onopen = () => {
+                document.getElementById('wsStatus').className = 'status-dot connected';
+                document.getElementById('wsStatusText').textContent = 'Connected';
+            };
+
+            ws.onclose = () => {
+                document.getElementById('wsStatus').className = 'status-dot disconnected';
+                document.getElementById('wsStatusText').textContent = 'Disconnected';
+                setTimeout(connectWebSocket, 3000);
+            };
+
+            ws.onerror = () => {
+                document.getElementById('wsStatus').className = 'status-dot disconnected';
+                document.getElementById('wsStatusText').textContent = 'Error';
+            };
+
+            ws.onmessage = (event) => {
+                try {
+                    const msg = JSON.parse(event.data);
+                    if (msg.type === 'update' && msg.connected !== undefined) {
+                        document.getElementById('brokerStatus').className =
+                            'status-dot ' + (msg.connected ? 'connected' : 'disconnected');
+                        document.getElementById('brokerStatusText').textContent =
+                            'AngelOne: ' + (msg.connected ? 'Connected' : 'Not Connected');
+                    }
+                    if (msg.is_paper !== undefined) updateModeBadge(msg.is_paper);
+                } catch (e) {}
+            };
+        }
+
+        function updateModeBadge(isPaper) {
+            const badge = document.getElementById('modeBadge');
+            const text = document.getElementById('modeText');
+            if (!badge || !text) return;
+            if (isPaper) {
+                badge.className = 'mode-badge paper';
+                text.textContent = 'PAPER TRADE';
+            } else {
+                badge.className = 'mode-badge live';
+                text.textContent = 'LIVE TRADE';
+            }
+        }
+
+        function switchMode() {
+            const isPaper = document.getElementById('modeBadge').classList.contains('paper');
+            const goLive = isPaper;
+            if (goLive && !confirm('Switch to LIVE trading? Real orders will be placed with real money. Are you sure?')) return;
+            if (!goLive && !confirm('Switch to PAPER trading?')) return;
+            const endpoint = goLive ? '/api/mode/live' : '/api/mode/paper';
+            fetch(endpoint, {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({confirmation: true})
+            }).then(r => r.json()).then(data => {
+                if (data.ok) {
+                    updateModeBadge(data.mode === 'paper');
+                    if (typeof showToast === 'function') showToast('Switched to ' + data.mode.toUpperCase() + ' mode');
+                } else {
+                    alert(data.detail || 'Mode switch failed. Connect to AngelOne first for live mode.');
+                }
+            }).catch(e => alert('Error: ' + e.message));
+        }
+
+        // Init
+        connectWebSocket();
+        fetchSettings();
+        fetch('/api/status').then(r => r.json()).then(data => {
+            updateModeBadge(data.is_paper);
+        }).catch(() => {});
+    </script>
+</body>
+</html>
