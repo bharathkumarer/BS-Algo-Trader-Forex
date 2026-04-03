@@ -98,7 +98,7 @@ button { cursor: pointer; font-family: inherit; }
 [data-theme="dark"] .theme-toggle-switch::after { transform: translateX(16px); }
 
 /* ───────────────────────── Main wrapper ───────────────────────── */
-.main { margin-left: var(--sidebar-width); flex: 1; display: flex; flex-direction: column; min-height: 100vh; }
+.main { margin-left: var(--sidebar-width); flex: 1; display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
 
 /* ───────────────────────── Top bar ───────────────────────── */
 .topbar {
@@ -475,12 +475,18 @@ button { cursor: pointer; font-family: inherit; }
     <div class="sidebar-logo">
         <span class="dot"></span> BS Algo Trader
     </div>
+    <div id="planBadge" style="padding:4px 16px;display:none;">
+        <span id="planBadgeText" style="display:inline-block;padding:3px 10px;border-radius:10px;font-size:11px;font-weight:600;background:var(--accent-light);color:var(--accent);"></span>
+    </div>
     <div class="sidebar-nav">
         <a href="/" class="nav-item active">
             <span class="icon">&#9707;</span> Dashboard
         </a>
         <a href="/orders" class="nav-item">
             <span class="icon">&#9783;</span> Order History
+        </a>
+        <a href="/signal-history" class="nav-item">
+            <span class="icon">&#9873;</span> Signal History
         </a>
         <a href="/execution" class="nav-item">
             <span class="icon">&#9889;</span> Execution
@@ -508,6 +514,9 @@ button { cursor: pointer; font-family: inherit; }
         <div class="theme-toggle" onclick="toggleTheme()">
             <span id="themeLabel">Light Mode</span>
             <div class="theme-toggle-switch"></div>
+        </div>
+        <div style="padding:6px 0;">
+            <a href="#" onclick="logout()" style="font-size:12px;color:var(--text-muted);text-decoration:none;">Logout</a>
         </div>
     </div>
 </nav>
@@ -761,6 +770,9 @@ button { cursor: pointer; font-family: inherit; }
     $("connLabel").textContent = ok ? "Connected" : "Disconnected";
   }
 
+  // Live CMP map — updated every second from tickers broadcast
+  var _livePrices = {};  // { "NIFTY": 22209.63, "BANKNIFTY": 50105.38, ... }
+
   /* ─────────────────── WS message router ─────────────────── */
   function handleMessage(msg) {
     // Handle periodic "update" payload (sent every second by the server)
@@ -777,6 +789,7 @@ button { cursor: pointer; font-family: inherit; }
       if (msg.funds_balance != null) $("fundBalance").textContent = formatINR(msg.funds_balance);
       // Ticker strip with prices + sentiment
       if (msg.tickers && msg.tickers.length > 0) {
+        msg.tickers.forEach(function(t) { if (t.name && t.price > 0) _livePrices[t.name] = t.price; });
         renderIndexTickers(msg.tickers);
       } else if (msg.sentiment) {
         var tickers = [];
@@ -804,6 +817,9 @@ button { cursor: pointer; font-family: inherit; }
       case "day_pnl":     renderDayPnl(msg.data); break;
       case "bot_status":  applyBotStatus(msg.data); break;
       case "account":     applyAccount(msg.data); break;
+      case "alert":       showToast(msg.message || msg.data || "Alert", "error"); break;
+      case "signal":      showToast("Signal: " + (msg.direction||"") + " " + (msg.index_name||""), "success"); break;
+      case "trade":       showToast("Trade executed: " + (msg.index_name||""), "success"); break;
       default: break;
     }
   }
@@ -901,7 +917,22 @@ button { cursor: pointer; font-family: inherit; }
       container.innerHTML = '<div class="empty-state">No active signals</div>';
       return;
     }
-    container.innerHTML = list.map(function (s, idx) {
+    // Reverse for display so newest signal appears at top.
+    // Each signal carries a stable signal_id — no array-index shifting issues.
+    // Filter expired signals client-side (don't wait for server cleanup)
+    var now = Date.now();
+    list = list.filter(function(s) {
+      if (!s.timestamp) return true;
+      return (now - new Date(s.timestamp).getTime()) < 15 * 60 * 1000;
+    });
+    if (!Array.isArray(list) || list.length === 0) {
+      container.innerHTML = '<div class="empty-state">No active signals</div>';
+      var sc = $("signalCount"); if (sc) sc.textContent = "";
+      return;
+    }
+    var reversed = list.slice().reverse();
+    container.innerHTML = reversed.map(function (s) {
+      var sid = s.signal_id || "";
       const dir = (s.direction || "").toUpperCase();
       const cls = dir === "BUY" ? "buy" : "sell";
       const confluencePct = Math.min(100, Math.max(0, s.confluence || s.confluence_score || 0));
@@ -910,14 +941,14 @@ button { cursor: pointer; font-family: inherit; }
       let actionsHtml = '';
       if (s.auto_countdown != null && s.auto_countdown > 0) {
         actionsHtml = '<div class="signal-actions">' +
-          '<button class="btn btn-exec" onclick="confirmSignal(' + idx + ')">EXECUTE</button>' +
-          '<button class="btn btn-skip" onclick="skipSignal(' + idx + ')">SKIP</button>' +
+          '<button class="btn btn-exec" onclick="confirmSignal(\'' + sid + '\')">EXECUTE</button>' +
+          '<button class="btn btn-skip" onclick="skipSignal(\'' + sid + '\')">SKIP</button>' +
           '<span class="countdown">Auto in ' + s.auto_countdown + 's</span>' +
           '</div>';
       } else {
         actionsHtml = '<div class="signal-actions">' +
-          '<button class="btn btn-exec" onclick="confirmSignal(' + idx + ')">EXECUTE</button>' +
-          '<button class="btn btn-skip" onclick="skipSignal(' + idx + ')">SKIP</button>' +
+          '<button class="btn btn-exec" onclick="confirmSignal(\'' + sid + '\')">EXECUTE</button>' +
+          '<button class="btn btn-skip" onclick="skipSignal(\'' + sid + '\')">SKIP</button>' +
           '</div>';
       }
 
@@ -926,8 +957,41 @@ button { cursor: pointer; font-family: inherit; }
       var slPrice = s.sl_price || s.sl;
       var tpPrice = s.tp_price || s.tp;
       var signalPath = s.signal_path || s.path || "";
+      var signalTime = "";
+      var expiryLabel = "";
+      if (s.timestamp) {
+        try {
+          var d = new Date(s.timestamp);
+          signalTime = d.toLocaleTimeString("en-IN", {hour:"2-digit", minute:"2-digit", second:"2-digit", hour12: false});
+          var ageMs = Date.now() - d.getTime();
+          var minsLeft = Math.ceil(15 - ageMs / 60000);
+          if (minsLeft > 0) {
+            var expiryClr = minsLeft <= 3 ? "var(--red)" : minsLeft <= 7 ? "var(--yellow)" : "var(--text-muted)";
+            expiryLabel = '<span style="color:' + expiryClr + ';font-weight:' + (minsLeft <= 3 ? "700" : "400") + ';">expires in ' + minsLeft + 'm</span>';
+          }
+        } catch(e) {}
+      }
 
-      var risk = slPrice && entryPrice ? Math.abs(entryPrice - slPrice) * (s.lot_size || 25) : 0;
+      // Risk/Reward in index POINTS (what the strategy is based on).
+      // ₹ value shown is approximate option P&L using delta ≈ 0.5 for ATM options.
+      var riskPts  = slPrice  && entryPrice ? Math.abs(entryPrice - slPrice)  : 0;
+      var rewardPts = tpPrice && entryPrice ? Math.abs(tpPrice   - entryPrice) : 0;
+      var lotSize = s.lot_size || 25;
+      var lots    = s.lots || 1;
+      // ATM delta ≈ 0.5 → option moves ~half the index
+      var riskRs   = Math.round(riskPts   * 0.5 * lotSize * lots);
+      var rewardRs = Math.round(rewardPts * 0.5 * lotSize * lots);
+
+      // CMP — live price from ticker broadcast
+      var cmp = _livePrices[indexName] || 0;
+      var cmpStr = cmp > 0 ? "\u20B9" + Number(cmp).toLocaleString("en-IN", {maximumFractionDigits:2}) : "--";
+      // Colour: green = price moved in trade direction (still valid), red = moved against
+      var cmpClr = "var(--text-primary)";
+      if (cmp > 0 && entryPrice) {
+        var movedWith = (dir === "SELL" && cmp <= entryPrice) || (dir === "BUY" && cmp >= entryPrice);
+        cmpClr = movedWith ? "var(--green)" : "var(--red)";
+      }
+      var cmpCell = '<div><div class="meta-label">CMP</div><div class="meta-value" style="font-weight:800;color:' + cmpClr + ';">' + cmpStr + '</div></div>';
 
       return '<div class="card signal-card ' + cls + '">' +
         '<div class="signal-header">' +
@@ -936,16 +1000,20 @@ button { cursor: pointer; font-family: inherit; }
           '<span style="font-size:11px;color:var(--text-muted);margin-left:auto;">' + esc(signalPath) + '</span>' +
         '</div>' +
         '<div class="signal-meta">' +
-          metaCell("Mkt Price", entryPrice != null ? "\u20B9" + Number(entryPrice).toLocaleString("en-IN", {maximumFractionDigits:2}) : "--") +
+          metaCell("Entry", entryPrice != null ? "\u20B9" + Number(entryPrice).toLocaleString("en-IN", {maximumFractionDigits:2}) : "--") +
+          cmpCell +
           metaCell("SL", slPrice != null ? "\u20B9" + Number(slPrice).toLocaleString("en-IN", {maximumFractionDigits:2}) : "--") +
           metaCell("Target", tpPrice != null ? "\u20B9" + Number(tpPrice).toLocaleString("en-IN", {maximumFractionDigits:2}) : "--") +
           metaCell("R:R", s.rr != null ? "1:" + s.rr : "--") +
-          metaCell("Risk", risk > 0 ? "\u20B9" + Math.round(risk).toLocaleString("en-IN") : "--") +
+          metaCell("Risk", riskPts > 0 ? riskPts.toFixed(1) + " pts (\u20B9" + riskRs.toLocaleString("en-IN") + ")" : "--") +
+          metaCell("Reward", rewardPts > 0 ? rewardPts.toFixed(1) + " pts (\u20B9" + rewardRs.toLocaleString("en-IN") + ")" : "--") +
           metaCell("Confluence", confluencePct + "%") +
         '</div>' +
         '<div class="signal-confluence"><div class="fill" style="width:' + confluencePct + '%;background:' + fillClr + '"></div></div>' +
         '<div style="display:flex;align-items:center;gap:6px;font-size:11px;color:var(--text-muted);margin-bottom:8px;">' +
           '<span>Factors: ' + (s.factor_count || '--') + '/6</span>' +
+          (signalTime ? '<span style="color:var(--text-muted);">&#x23F0; ' + signalTime + '</span>' : '') +
+          expiryLabel +
           '<span style="margin-left:auto;">Lots: ' + (s.lots || 1) + ' x ' + (s.lot_size || 25) + '</span>' +
         '</div>' +
         actionsHtml +
@@ -1030,6 +1098,16 @@ button { cursor: pointer; font-family: inherit; }
     }).join("");
   }
 
+  /* ─────────────────── Toast notifications ─────────────────── */
+  function showToast(msg, type) {
+    var bg = type === "error" ? "var(--red)" : type === "success" ? "var(--green)" : "var(--accent)";
+    var t = document.createElement("div");
+    t.style.cssText = "position:fixed;top:20px;right:20px;background:" + bg + ";color:white;padding:12px 20px;border-radius:8px;font-size:13px;z-index:9999;box-shadow:0 4px 12px rgba(0,0,0,.25);max-width:320px;";
+    t.textContent = msg;
+    document.body.appendChild(t);
+    setTimeout(function() { t.remove(); }, 5000);
+  }
+
   /* ─────────────────── Day P&L ─────────────────── */
   function renderDayPnl(d) {
     if (!d) return;
@@ -1067,7 +1145,11 @@ button { cursor: pointer; font-family: inherit; }
     }).then(function (r) { return r.json(); }).catch(function (e) { console.error("API error", e); });
   }
 
-  window.confirmSignal = function (id) { apiPost("/api/signal/confirm/" + id); };
+  window.confirmSignal = function (id) {
+    apiPost("/api/signal/confirm/" + id).then(function(d) {
+      if (d && !d.ok) showToast(d.message || "Execution failed", "error");
+    });
+  };
   window.skipSignal    = function (id) { apiPost("/api/signal/skip/" + id); };
   window.exitPosition  = function (id) {
     if (!confirm("Exit this position?")) return;
@@ -1203,6 +1285,24 @@ button { cursor: pointer; font-family: inherit; }
       var rrEl = $("ctrlRR"); if (rrEl) rrEl.textContent = "1:" + (s.reward_unit / s.risk_unit).toFixed(1);
     }
   }).catch(function(){});
+
+  /* ─────────────────── Plan badge & Logout ─────────────────── */
+  fetch('/api/auth/status').then(function(r){return r.json();}).then(function(d){
+    if(d.logged_in && d.plan){
+      var badge = document.getElementById('planBadge');
+      var text = document.getElementById('planBadgeText');
+      if(badge && text){
+        text.textContent = d.plan;
+        badge.style.display = 'block';
+      }
+    }
+  }).catch(function(){});
+
+  window.logout = function() {
+    fetch('/api/auth/logout', {method:'POST'}).then(function(){
+      window.location.href = '/activation';
+    });
+  };
 })();
 </script>
 </body>
