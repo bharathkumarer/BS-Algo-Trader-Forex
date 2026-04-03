@@ -242,7 +242,7 @@ def _build_ws_payload(state: AppState) -> dict:
         "funds_balance": funds_balance,
         "positions": state.position_manager.get_all_positions(),
         "day_summary": state.position_manager.get_day_summary(),
-        "pending_signals": state.signal_manager.pending_signals,
+        "pending_signals": state.signal_manager.get_pending_signals(),
         "prices": state.price_feed.prices,
         "tickers": state.signal_manager.get_index_tickers(),
         "sentiment": state.signal_manager.get_market_sentiment(),
@@ -328,6 +328,27 @@ def create_app(state: AppState = None) -> FastAPI:
     @app.on_event("startup")
     async def _startup():
         ws_manager.start_broadcast_loop(state)
+
+        # Wire signal_manager notifications → WebSocket so toasts/alerts reach the UI
+        def _on_signal_notify(data: dict):
+            asyncio.create_task(ws_manager.broadcast(data))
+        state.signal_manager.callbacks.append(_on_signal_notify)
+
+        # Auto-start the signal engine on boot when auto_start=True.
+        # Paper mode can start immediately (no broker connection required).
+        # Live mode requires the user to connect AngelOne first — handled in the UI.
+        if state.settings.get_setting("auto_start", False) and state.is_paper:
+            asyncio.create_task(_auto_start_engine())
+
+    async def _auto_start_engine():
+        """Deferred auto-start: small delay lets FastAPI finish initializing."""
+        await asyncio.sleep(2)
+        try:
+            if state.signal_manager.state != AlgoState.RUNNING:
+                await state.signal_manager.start()
+                logger.info("Signal engine auto-started (auto_start=True, paper mode)")
+        except Exception as e:
+            logger.error(f"Auto-start failed: {e}", exc_info=True)
 
     @app.on_event("shutdown")
     async def _shutdown():
@@ -465,13 +486,104 @@ def create_app(state: AppState = None) -> FastAPI:
             raise HTTPException(status_code=500, detail=str(e))
 
     # ===================================================================
+    # API — Signal History (all signals from DB)
+    # ===================================================================
+
+    @app.get("/api/signals/history")
+    async def api_signals_history(
+        date_from: str = Query(None, alias="from"),
+        date_to: str = Query(None, alias="to"),
+        index: str = Query(None),
+        direction: str = Query(None),
+        signal_path: str = Query(None, alias="path"),
+        status: str = Query(None),
+        limit: int = Query(25),
+        offset: int = Query(0),
+    ):
+        try:
+            signals = state.active_db.get_signals(
+                date_from=date_from,
+                date_to=date_to,
+                index_name=index,
+                direction=direction,
+                signal_path=signal_path,
+                status=status,
+                limit=limit,
+                offset=offset,
+            )
+            total = state.active_db.get_signals_count(
+                date_from=date_from,
+                date_to=date_to,
+                index_name=index,
+                direction=direction,
+                signal_path=signal_path,
+                status=status,
+            )
+            return {"signals": signals, "total": total}
+        except Exception as e:
+            logger.error(f"/api/signals/history error: {e}", exc_info=True)
+            raise HTTPException(status_code=500, detail=str(e))
+
+    @app.get("/api/signals/history/export")
+    async def api_signals_history_export(
+        date_from: str = Query(None, alias="from"),
+        date_to: str = Query(None, alias="to"),
+        index: str = Query(None),
+        direction: str = Query(None),
+        signal_path: str = Query(None, alias="path"),
+        status: str = Query(None),
+    ):
+        try:
+            signals = state.active_db.get_signals(
+                date_from=date_from,
+                date_to=date_to,
+                index_name=index,
+                direction=direction,
+                signal_path=signal_path,
+                status=status,
+                limit=10000,
+                offset=0,
+            )
+            if not signals:
+                return StreamingResponse(
+                    iter(["No signals found"]),
+                    media_type="text/csv",
+                    headers={"Content-Disposition": "attachment; filename=signals.csv"},
+                )
+
+            # Exclude indicator_snapshot blob from CSV
+            export_fields = [k for k in signals[0].keys() if k != "indicator_snapshot"]
+            output = io.StringIO()
+            writer = csv.DictWriter(output, fieldnames=export_fields, extrasaction="ignore")
+            writer.writeheader()
+            writer.writerows(signals)
+            output.seek(0)
+
+            filename = f"signals_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv"
+            return StreamingResponse(
+                iter([output.getvalue()]),
+                media_type="text/csv",
+                headers={"Content-Disposition": f"attachment; filename={filename}"},
+            )
+        except Exception as e:
+            logger.error(f"/api/signals/history/export error: {e}", exc_info=True)
+            raise HTTPException(status_code=500, detail=str(e))
+
+    @app.get("/signal-history", response_class=HTMLResponse)
+    async def signal_history_page(request: Request):
+        return templates.TemplateResponse(request=request, name="signal_history.html")
+
+    # ===================================================================
     # API — Demo Mode (simulate signals for testing)
     # ===================================================================
 
     @app.post("/api/demo/signal")
     async def api_demo_signal():
         """Inject a realistic demo signal for visual testing."""
+        if not state.signal_manager.settings.get_setting("debug_mode", False):
+            raise HTTPException(status_code=404, detail="Not Found")
         import random
+        import uuid as _uuid
         try:
             indices = ["NIFTY", "BANKNIFTY"]
             index = random.choice(indices)
@@ -513,6 +625,7 @@ def create_app(state: AppState = None) -> FastAPI:
             factors = random.randint(3, 6)
 
             signal = {
+                "signal_id": str(_uuid.uuid4()),
                 "index_name": index,
                 "direction": direction,
                 "entry_price": entry,
@@ -572,14 +685,21 @@ def create_app(state: AppState = None) -> FastAPI:
             logger.error(f"/api/demo/signal error: {e}", exc_info=True)
             raise HTTPException(status_code=500, detail=str(e))
 
-    @app.post("/api/demo/execute/{index}")
-    async def api_demo_execute(index: int):
+    @app.post("/api/demo/execute/{signal_id}")
+    async def api_demo_execute(signal_id: str):
         """Execute a demo signal as a paper trade (simulates fill)."""
+        if not state.signal_manager.settings.get_setting("debug_mode", False):
+            raise HTTPException(status_code=404, detail="Not Found")
         try:
-            if index >= len(state.signal_manager.pending_signals):
-                raise HTTPException(status_code=404, detail="Signal index out of range")
+            pending = state.signal_manager.pending_signals
+            signal = None
+            for i, s in enumerate(pending):
+                if s.get("signal_id") == signal_id:
+                    signal = pending.pop(i)
+                    break
+            if signal is None:
+                raise HTTPException(status_code=404, detail="Signal not found (may have expired)")
 
-            signal = state.signal_manager.pending_signals.pop(index)
             option_type = "CE" if signal["direction"] == "BUY" else "PE"
             step = 100 if "BANK" in signal["index_name"] else 50
             strike_price = round(signal["entry_price"] / step) * step
@@ -618,9 +738,45 @@ def create_app(state: AppState = None) -> FastAPI:
             logger.error(f"/api/demo/execute error: {e}", exc_info=True)
             raise HTTPException(status_code=500, detail=str(e))
 
+    @app.post("/api/debug/force_position")
+    async def api_debug_force_position():
+        """DEV ONLY: directly inject a paper position to verify rendering works."""
+        if not state.signal_manager.settings.get_setting("debug_mode", False):
+            raise HTTPException(status_code=404, detail="Not Found")
+        try:
+            from bs_algo.trading.position_manager import Position
+            import time as _t
+            trade_id = int(_t.time())
+            pos = Position(
+                trade_id=trade_id,
+                index_name="NIFTY",
+                strike="22200 PE",
+                option_type="PE",
+                direction="SELL",
+                entry_price=210.0,
+                sl_price=250.0,
+                tp_price=140.0,
+                quantity=25,
+                symbol_token="0",
+                trading_symbol="NIFTY22200PE",
+                signal_path="ICT Confluence",
+                confluence_score=65.0,
+                factor_count=5,
+                delta=-0.5,
+                theta=-5.0,
+                is_paper=True,
+            )
+            state.position_manager.add_position(pos)
+            return {"ok": True, "trade_id": trade_id, "positions": len(state.position_manager.positions)}
+        except Exception as e:
+            logger.error(f"/api/debug/force_position error: {e}", exc_info=True)
+            raise HTTPException(status_code=500, detail=str(e))
+
     @app.post("/api/demo/clear")
     async def api_demo_clear():
         """Clear all demo data — signals, positions, indicators."""
+        if not state.signal_manager.settings.get_setting("debug_mode", False):
+            raise HTTPException(status_code=404, detail="Not Found")
         try:
             state.signal_manager.pending_signals.clear()
             # Exit all demo positions
@@ -645,12 +801,12 @@ def create_app(state: AppState = None) -> FastAPI:
             logger.error(f"/api/reset-session error: {e}", exc_info=True)
             raise HTTPException(status_code=500, detail=str(e))
 
-    @app.post("/api/signal/confirm/{index}")
-    async def api_signal_confirm(index: int):
+    @app.post("/api/signal/confirm/{signal_id}")
+    async def api_signal_confirm(signal_id: str):
         try:
-            ok = await state.signal_manager.confirm_signal(index)
+            ok = await state.signal_manager.confirm_signal(signal_id)
             if not ok:
-                raise HTTPException(status_code=404, detail="Signal index out of range")
+                raise HTTPException(status_code=404, detail="Signal not found (may have expired)")
             return {"ok": True, "message": "Signal confirmed and sent for execution"}
         except HTTPException:
             raise
@@ -658,10 +814,10 @@ def create_app(state: AppState = None) -> FastAPI:
             logger.error(f"/api/signal/confirm error: {e}", exc_info=True)
             raise HTTPException(status_code=500, detail=str(e))
 
-    @app.post("/api/signal/skip/{index}")
-    async def api_signal_skip(index: int):
+    @app.post("/api/signal/skip/{signal_id}")
+    async def api_signal_skip(signal_id: str):
         try:
-            await state.signal_manager.skip_signal(index)
+            await state.signal_manager.skip_signal(signal_id)
             return {"ok": True, "message": "Signal skipped"}
         except Exception as e:
             logger.error(f"/api/signal/skip error: {e}", exc_info=True)
@@ -996,6 +1152,11 @@ def create_app(state: AppState = None) -> FastAPI:
 
             # Fetch funds immediately after connection
             funds = state.angel_client.get_funds()
+
+            # Auto-start signal engine after connection when auto_start=True
+            if (state.settings.get_setting("auto_start", False)
+                    and state.signal_manager.state != AlgoState.RUNNING):
+                asyncio.create_task(_auto_start_engine())
 
             return {
                 "ok": True,

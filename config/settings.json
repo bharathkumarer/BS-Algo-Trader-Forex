@@ -1,8 +1,8 @@
 {
-  "mode": "Swing",
+  "mode": "Scalping",
   "risk_unit": 1,
-  "reward_unit": 1.7,
-  "min_confluence": 2,
+  "reward_unit": 1.5,
+  "min_confluence": 6,
   "filter_low_volume": true,
   "ut_key_value": 3,
   "ut_atr_period": 10,
@@ -36,7 +36,7 @@
   "expiry_preference": "weekly",
   "min_open_interest": 1000,
   "max_bid_ask_spread": 5,
-  "auto_execute": false,
+  "auto_execute": true,
   "max_daily_loss": 4000,
   "max_open_positions": 10,
   "default_lots": 1,
@@ -45,42 +45,44 @@
   "max_loss_per_trade": 1000,
   "paper_balance": 1000000,
   "theme": "light",
-  "candle_timeframe": "5",
+  "candle_timeframe": "1",
   "auto_start": true,
   "auto_stop": true,
-  "notification_toast_enabled": true,
+  "debug_mode": false,
+  "debug_force_market_open": true,
+  "notification_toast_enabled": false,
   "notification_sound_enabled": false,
   "notification_events": {
     "signal_detected": {
-      "toast": true,
+      "toast": false,
       "sound": false
     },
     "trade_executed": {
-      "toast": true,
+      "toast": false,
       "sound": false
     },
     "stop_loss_hit": {
-      "toast": true,
+      "toast": false,
       "sound": false
     },
     "target_hit": {
-      "toast": true,
+      "toast": false,
       "sound": false
     },
     "connection_lost": {
-      "toast": true,
+      "toast": false,
       "sound": false
     },
     "daily_loss_limit": {
-      "toast": true,
+      "toast": false,
       "sound": false
     },
     "market_closing": {
-      "toast": true,
+      "toast": false,
       "sound": false
     },
     "daily_summary": {
-      "toast": true,
+      "toast": false,
       "sound": false
     }
   }
