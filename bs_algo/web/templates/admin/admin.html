@@ -1,0 +1,803 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BS Algo Trader — Admin Panel</title>
+<style>
+/* ───────────────────────── CSS Variables / Theming ───────────────────────── */
+:root {
+    --bg-primary: #F4F5FA;
+    --bg-secondary: #F4F5FA;
+    --bg-tertiary: #EEF0F6;
+    --bg-sidebar: #FFFFFF;
+    --bg-card: #FFFFFF;
+    --bg-hover: #EEF0F6;
+    --bg-active: rgba(0,120,180,0.10);
+    --text-primary: #1A1D2E;
+    --text-secondary: #8B90A8;
+    --text-muted: #8B90A8;
+    --border-color: #D8DCE8;
+    --accent: #6B4FE0;
+    --accent-light: rgba(107,79,224,0.10);
+    --green: #00874E;
+    --green-bg: rgba(0,135,78,0.10);
+    --red: #C4305A;
+    --red-bg: rgba(196,48,90,0.10);
+    --yellow: #9A6800;
+    --yellow-bg: rgba(154,104,0,0.10);
+    --cyan: #0078B4;
+    --shadow-sm: 0 1px 3px rgba(26,29,46,0.06);
+    --shadow-md: 0 4px 12px rgba(26,29,46,0.10);
+    --radius: 8px;
+    --radius-sm: 4px;
+    --sidebar-width: 220px;
+}
+[data-theme="dark"] {
+    --bg-primary: #0A0E1A;
+    --bg-secondary: #0A0E1A;
+    --bg-tertiary: #181E35;
+    --bg-sidebar: #12172B;
+    --bg-card: #12172B;
+    --bg-hover: #181E35;
+    --bg-active: rgba(0,212,255,0.12);
+    --text-primary: #E4E7F1;
+    --text-secondary: #5A6080;
+    --text-muted: #5A6080;
+    --border-color: #232940;
+    --accent: #7C5CFC;
+    --accent-light: rgba(124,92,252,0.12);
+    --green: #00E89D;
+    --green-bg: rgba(0,232,157,0.12);
+    --red: #FF5C8A;
+    --red-bg: rgba(255,92,138,0.12);
+    --yellow: #FFAA2E;
+    --yellow-bg: rgba(255,170,46,0.12);
+    --cyan: #00D4FF;
+    --shadow-sm: 0 1px 3px rgba(0,0,0,0.3);
+    --shadow-md: 0 4px 12px rgba(0,0,0,0.4);
+}
+
+/* ───────────────────────── Reset / Base ───────────────────────── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { font-size: 14px; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  display: flex;
+  min-height: 100vh;
+}
+a { color: inherit; text-decoration: none; }
+button { cursor: pointer; font-family: inherit; }
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-thumb { background: var(--border-color); border-radius: 3px; }
+
+/* ───────────────────────── Sidebar ───────────────────────── */
+.sidebar { width: var(--sidebar-width); background: var(--bg-sidebar); border-right: 1px solid var(--border-color); display: flex; flex-direction: column; position: fixed; top: 0; left: 0; bottom: 0; z-index: 100; }
+.sidebar-logo { padding: 20px 16px; font-weight: 700; font-size: 16px; color: var(--accent); border-bottom: 1px solid var(--border-color); display: flex; align-items: center; gap: 8px; }
+.sidebar-logo .dot { width: 8px; height: 8px; background: var(--green); border-radius: 50%; display: inline-block; }
+.sidebar-nav { flex: 1; padding: 8px 0; }
+.nav-item { display: flex; align-items: center; gap: 10px; padding: 10px 16px; color: var(--text-secondary); text-decoration: none; font-size: 13px; border-left: 3px solid transparent; transition: all 0.15s; }
+.nav-item:hover { background: var(--bg-hover); color: var(--text-primary); }
+.nav-item.active { background: var(--bg-active); color: var(--accent); border-left-color: var(--accent); font-weight: 600; }
+.nav-item .icon { width: 18px; text-align: center; font-size: 14px; }
+.sidebar-footer { padding: 12px 16px; border-top: 1px solid var(--border-color); }
+.theme-toggle { display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: var(--text-muted); cursor: pointer; padding: 6px 0; }
+.theme-toggle-switch { width: 36px; height: 20px; background: var(--border-color); border-radius: 10px; position: relative; transition: background 0.2s; }
+.theme-toggle-switch::after { content: ''; width: 16px; height: 16px; background: white; border-radius: 50%; position: absolute; top: 2px; left: 2px; transition: transform 0.2s; }
+[data-theme="dark"] .theme-toggle-switch { background: var(--accent); }
+[data-theme="dark"] .theme-toggle-switch::after { transform: translateX(16px); }
+
+/* ───────────────────────── Main wrapper ───────────────────────── */
+.main { margin-left: var(--sidebar-width); flex: 1; padding: 24px 32px; min-width: 0; }
+
+/* ───────────────────────── Header ───────────────────────── */
+.page-header { margin-bottom: 24px; }
+.page-header h1 { font-size: 22px; font-weight: 700; margin-bottom: 4px; }
+.page-header p { font-size: 13px; color: var(--text-secondary); }
+
+/* ───────────────────────── Tabs ───────────────────────── */
+.tab-nav { display: flex; gap: 0; border-bottom: 2px solid var(--border-color); margin-bottom: 24px; }
+.tab-btn { padding: 10px 20px; font-size: 13px; font-weight: 500; color: var(--text-secondary); background: none; border: none; border-bottom: 2px solid transparent; margin-bottom: -2px; cursor: pointer; transition: all 0.15s; position: relative; }
+.tab-btn:hover { color: var(--text-primary); }
+.tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+.tab-btn .badge { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; font-size: 10px; font-weight: 700; background: var(--red); color: #fff; margin-left: 6px; }
+.tab-panel { display: none; }
+.tab-panel.active { display: block; }
+
+/* ───────────────────────── Cards ───────────────────────── */
+.card { background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius); padding: 20px; box-shadow: var(--shadow-sm); }
+.stat-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 16px; margin-bottom: 24px; }
+.stat-card { background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius); padding: 20px; text-align: center; box-shadow: var(--shadow-sm); }
+.stat-card .stat-value { font-size: 28px; font-weight: 700; color: var(--accent); }
+.stat-card .stat-label { font-size: 12px; color: var(--text-secondary); margin-top: 4px; }
+
+/* ───────────────────────── Tables ───────────────────────── */
+.table-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+thead th { text-align: left; padding: 10px 12px; font-weight: 600; color: var(--text-secondary); border-bottom: 2px solid var(--border-color); font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; white-space: nowrap; }
+tbody td { padding: 10px 12px; border-bottom: 1px solid var(--border-color); vertical-align: middle; }
+tbody tr:hover { background: var(--bg-hover); }
+
+/* ───────────────────────── Avatars ───────────────────────── */
+.avatar { width: 32px; height: 32px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: 13px; color: #fff; flex-shrink: 0; }
+
+/* ───────────────────────── Badges ───────────────────────── */
+.badge { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 11px; font-weight: 600; }
+.badge-admin { background: var(--accent-light); color: var(--accent); }
+.badge-user { background: var(--bg-tertiary); color: var(--text-secondary); }
+.badge-active { background: var(--green-bg); color: var(--green); }
+.badge-expired { background: var(--red-bg); color: var(--red); }
+.badge-revoked { background: var(--red-bg); color: var(--red); }
+.badge-free { background: var(--bg-tertiary); color: var(--text-secondary); }
+.badge-open { background: var(--yellow-bg); color: var(--yellow); }
+.badge-resolved { background: var(--green-bg); color: var(--green); }
+
+/* ───────────────────────── Buttons ───────────────────────── */
+.btn { display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: var(--radius-sm); font-size: 12px; font-weight: 600; border: 1px solid var(--border-color); background: var(--bg-card); color: var(--text-primary); cursor: pointer; transition: all 0.15s; }
+.btn:hover { background: var(--bg-hover); }
+.btn-primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+.btn-primary:hover { opacity: 0.9; }
+.btn-danger { background: var(--red-bg); color: var(--red); border-color: transparent; }
+.btn-danger:hover { opacity: 0.8; }
+.btn-sm { padding: 4px 10px; font-size: 11px; }
+.btn-link { background: none; border: none; color: var(--accent); padding: 0; font-size: 12px; cursor: pointer; text-decoration: underline; }
+.btn-link:hover { opacity: 0.8; }
+
+/* ───────────────────────── Toolbar ───────────────────────── */
+.toolbar { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }
+.search-input { padding: 7px 12px; border: 1px solid var(--border-color); border-radius: var(--radius-sm); font-size: 13px; background: var(--bg-card); color: var(--text-primary); min-width: 240px; outline: none; }
+.search-input:focus { border-color: var(--accent); }
+.toolbar-right { margin-left: auto; display: flex; gap: 8px; }
+
+/* ───────────────────────── Select / Input ───────────────────────── */
+select, input[type="text"], input[type="email"], input[type="password"], input[type="number"] {
+    padding: 7px 10px; border: 1px solid var(--border-color); border-radius: var(--radius-sm); font-size: 13px;
+    background: var(--bg-card); color: var(--text-primary); outline: none; font-family: inherit;
+}
+select:focus, input:focus { border-color: var(--accent); }
+
+/* ───────────────────────── Modal ───────────────────────── */
+.modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.4); display: none; align-items: center; justify-content: center; z-index: 1000; }
+.modal-overlay.show { display: flex; }
+.modal { background: var(--bg-card); border-radius: var(--radius); padding: 28px; width: 420px; max-width: 90vw; box-shadow: var(--shadow-md); }
+.modal h3 { font-size: 16px; margin-bottom: 18px; }
+.modal-field { margin-bottom: 14px; }
+.modal-field label { display: block; font-size: 12px; font-weight: 600; color: var(--text-secondary); margin-bottom: 4px; }
+.modal-field input, .modal-field select { width: 100%; }
+.modal-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 20px; }
+
+/* ───────────────────────── Plan breakdown ───────────────────────── */
+.plan-list { list-style: none; padding: 0; }
+.plan-list li { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--border-color); font-size: 13px; }
+.plan-list li:last-child { border-bottom: none; }
+.plan-list .plan-name { font-weight: 600; text-transform: capitalize; }
+.plan-list .plan-count { color: var(--accent); font-weight: 700; }
+
+/* ───────────────────────── Revenue cards ───────────────────────── */
+.revenue-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin-bottom: 24px; }
+.revenue-card { background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius); padding: 16px; text-align: center; }
+.revenue-card .rev-value { font-size: 22px; font-weight: 700; color: var(--green); }
+.revenue-card .rev-label { font-size: 11px; color: var(--text-secondary); margin-top: 2px; }
+
+/* ───────────────────────── Release ───────────────────────── */
+.release-section { max-width: 400px; }
+.release-section .release-input { display: flex; gap: 10px; align-items: center; margin-top: 12px; }
+.release-section input { flex: 1; }
+
+/* ───────────────────────── Misc ───────────────────────── */
+.empty-state { text-align: center; padding: 40px; color: var(--text-muted); font-size: 14px; }
+.action-select { font-size: 11px; padding: 3px 6px; }
+.devices-info { font-size: 12px; }
+.text-muted { color: var(--text-muted); }
+</style>
+</head>
+<body>
+
+<!-- ═══════════════════════════ Sidebar ═══════════════════════════ -->
+<aside class="sidebar">
+    <div class="sidebar-logo"><span class="dot"></span> BS Algo Trader</div>
+    <div class="sidebar-nav">
+        <a href="/" class="nav-item"><span class="icon">&#9707;</span> Dashboard</a>
+        <a href="/orders" class="nav-item"><span class="icon">&#9783;</span> Order History</a>
+        <a href="/signal-history" class="nav-item"><span class="icon">&#9873;</span> Signal History</a>
+        <a href="/execution" class="nav-item"><span class="icon">&#9889;</span> Execution</a>
+        <a href="/settings" class="nav-item"><span class="icon">&#9881;</span> Indicator Settings</a>
+        <a href="/accounts" class="nav-item"><span class="icon">&#9656;</span> Accounts</a>
+        <a href="/indices" class="nav-item"><span class="icon">&#9638;</span> Index Manager</a>
+        <a href="/performance" class="nav-item"><span class="icon">&#9670;</span> Performance</a>
+        <a href="/notifications" class="nav-item"><span class="icon">&#128276;</span> Notifications</a>
+        <a href="/admin" class="nav-item active"><span class="icon">&#9881;</span> Admin Panel</a>
+    </div>
+    <div class="sidebar-footer">
+        <div class="theme-toggle" onclick="toggleTheme()">
+            <span>Dark Mode</span>
+            <div class="theme-toggle-switch"></div>
+        </div>
+    </div>
+</aside>
+
+<!-- ═══════════════════════════ Main ═══════════════════════════ -->
+<div class="main">
+    <div class="page-header">
+        <h1>Admin Panel</h1>
+        <p>Manage users and subscriptions.</p>
+    </div>
+
+    <!-- Tab navigation -->
+    <div class="tab-nav">
+        <button class="tab-btn active" data-tab="users">Users</button>
+        <button class="tab-btn" data-tab="analytics">Analytics</button>
+        <button class="tab-btn" data-tab="support">Support <span id="supportBadge" class="badge" style="display:none;">0</span></button>
+        <button class="tab-btn" data-tab="invoices">Invoices</button>
+        <button class="tab-btn" data-tab="earnings">Earnings</button>
+        <button class="tab-btn" data-tab="releases">Releases</button>
+    </div>
+
+    <!-- ═══════════════ Tab 1: Users ═══════════════ -->
+    <div id="tab-users" class="tab-panel active">
+        <div class="toolbar">
+            <input type="text" class="search-input" id="userSearch" placeholder="Search users by name or email...">
+            <div class="toolbar-right">
+                <button class="btn" onclick="exportCSV()">Export CSV</button>
+                <button class="btn btn-primary" onclick="showCreateModal()">+ Create User</button>
+            </div>
+        </div>
+        <div class="card">
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th></th>
+                            <th>Name</th>
+                            <th>Email</th>
+                            <th>Role</th>
+                            <th>Subscription</th>
+                            <th>Revoke</th>
+                            <th>Downloaded</th>
+                            <th>Devices</th>
+                            <th>Assign Plan</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody id="usersTableBody">
+                        <tr><td colspan="10" class="empty-state">Loading users...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- ═══════════════ Tab 2: Analytics ═══════════════ -->
+    <div id="tab-analytics" class="tab-panel">
+        <div class="stat-cards">
+            <div class="stat-card"><div class="stat-value" id="statTotal">-</div><div class="stat-label">Total Users</div></div>
+            <div class="stat-card"><div class="stat-value" id="statActive">-</div><div class="stat-label">Active Subs</div></div>
+            <div class="stat-card"><div class="stat-value" id="stat7d">-</div><div class="stat-label">Signups (7d)</div></div>
+            <div class="stat-card"><div class="stat-value" id="stat30d">-</div><div class="stat-label">Signups (30d)</div></div>
+        </div>
+        <div class="card">
+            <h3 style="margin-bottom:14px; font-size:15px;">Subscriptions by Plan</h3>
+            <ul class="plan-list" id="planBreakdown">
+                <li class="empty-state">Loading...</li>
+            </ul>
+        </div>
+    </div>
+
+    <!-- ═══════════════ Tab 3: Support ═══════════════ -->
+    <div id="tab-support" class="tab-panel">
+        <div class="card">
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>User</th>
+                            <th>Email</th>
+                            <th>Message</th>
+                            <th>Date</th>
+                            <th>Status</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="ticketsTableBody">
+                        <tr><td colspan="6" class="empty-state">Loading tickets...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- ═══════════════ Tab 4: Invoices ═══════════════ -->
+    <div id="tab-invoices" class="tab-panel">
+        <div class="card">
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Invoice #</th>
+                            <th>User</th>
+                            <th>Plan</th>
+                            <th>Amount (Rs.)</th>
+                            <th>Payment ID</th>
+                            <th>Date</th>
+                        </tr>
+                    </thead>
+                    <tbody id="invoicesTableBody">
+                        <tr><td colspan="6" class="empty-state">Loading invoices...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- ═══════════════ Tab 5: Earnings ═══════════════ -->
+    <div id="tab-earnings" class="tab-panel">
+        <div class="revenue-cards" id="revenueCards">
+            <div class="revenue-card"><div class="rev-value" id="revToday">-</div><div class="rev-label">Today</div></div>
+            <div class="revenue-card"><div class="rev-value" id="revWeek">-</div><div class="rev-label">This Week</div></div>
+            <div class="revenue-card"><div class="rev-value" id="revMonth">-</div><div class="rev-label">This Month</div></div>
+            <div class="revenue-card"><div class="rev-value" id="rev6m">-</div><div class="rev-label">6 Months</div></div>
+            <div class="revenue-card"><div class="rev-value" id="rev1y">-</div><div class="rev-label">1 Year</div></div>
+            <div class="revenue-card"><div class="rev-value" id="revAll">-</div><div class="rev-label">All Time</div></div>
+        </div>
+        <div class="card">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+                <h3 style="font-size:15px;">Transaction Statement</h3>
+                <button class="btn-link" onclick="downloadEarningsCSV()">Download CSV</button>
+            </div>
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Invoice #</th>
+                            <th>Plan</th>
+                            <th>Amount (Rs.)</th>
+                            <th>Payment ID</th>
+                            <th>Date</th>
+                        </tr>
+                    </thead>
+                    <tbody id="earningsTableBody">
+                        <tr><td colspan="5" class="empty-state">Loading...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- ═══════════════ Tab 6: Releases ═══════════════ -->
+    <div id="tab-releases" class="tab-panel">
+        <div class="card release-section">
+            <h3 style="font-size:15px; margin-bottom:8px;">Current .exe Version</h3>
+            <p style="font-size:12px; color:var(--text-secondary); margin-bottom:12px;">Update the version that users see and download.</p>
+            <div class="release-input">
+                <input type="text" id="releaseVersion" placeholder="e.g. 1.2.0">
+                <button class="btn btn-primary" onclick="saveRelease()">Save</button>
+            </div>
+            <p id="releaseMsg" style="margin-top:10px; font-size:12px; color:var(--green); display:none;"></p>
+        </div>
+    </div>
+</div>
+
+<!-- ═══════════════ Create User Modal ═══════════════ -->
+<div class="modal-overlay" id="createUserModal">
+    <div class="modal">
+        <h3>Create New User</h3>
+        <div class="modal-field">
+            <label>Name</label>
+            <input type="text" id="newUserName" placeholder="Full name">
+        </div>
+        <div class="modal-field">
+            <label>Email</label>
+            <input type="email" id="newUserEmail" placeholder="user@example.com">
+        </div>
+        <div class="modal-field">
+            <label>Password</label>
+            <input type="password" id="newUserPassword" placeholder="Min 6 characters">
+        </div>
+        <div class="modal-field">
+            <label>Role</label>
+            <select id="newUserRole">
+                <option value="user">User</option>
+                <option value="admin">Admin</option>
+            </select>
+        </div>
+        <div class="modal-field">
+            <label>Plan</label>
+            <select id="newUserPlan">
+                <option value="free">Free</option>
+                <option value="basic">Basic</option>
+                <option value="essential">Essential</option>
+                <option value="pro">Pro</option>
+                <option value="ultimate">Ultimate</option>
+            </select>
+        </div>
+        <p id="createUserMsg" style="font-size:12px; color:var(--red); display:none;"></p>
+        <div class="modal-actions">
+            <button class="btn" onclick="hideCreateModal()">Cancel</button>
+            <button class="btn btn-primary" onclick="createUser()">Create User</button>
+        </div>
+    </div>
+</div>
+
+<script>
+(function() {
+    'use strict';
+
+    // ───────────────────── Theme ─────────────────────
+    var savedTheme = localStorage.getItem('bs_algo_theme') || 'light';
+    if (savedTheme === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
+    window.toggleTheme = function() {
+        var isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+        document.documentElement.setAttribute('data-theme', isDark ? 'light' : 'dark');
+        localStorage.setItem('bs_algo_theme', isDark ? 'light' : 'dark');
+    };
+
+    // ───────────────────── Helpers ─────────────────────
+    var AVATAR_COLORS = ['#6B4FE0','#0078B4','#00874E','#C4305A','#9A6800','#E04F8B','#4F8BE0','#E0804F'];
+    function avatarColor(name) {
+        var hash = 0;
+        for (var i = 0; i < (name||'').length; i++) hash = name.charCodeAt(i) + ((hash << 5) - hash);
+        return AVATAR_COLORS[Math.abs(hash) % AVATAR_COLORS.length];
+    }
+    function avatarLetter(name) { return (name || '?')[0].toUpperCase(); }
+    function esc(s) { var d = document.createElement('div'); d.textContent = s || ''; return d.innerHTML; }
+    function formatDate(s) {
+        if (!s) return '-';
+        try { var d = new Date(s); return d.toLocaleDateString('en-IN', {day:'2-digit',month:'short',year:'numeric'}); } catch(e) { return s; }
+    }
+    function formatRs(n) { return 'Rs. ' + (n||0).toLocaleString('en-IN'); }
+
+    var allUsers = [];
+    var earningsData = null;
+
+    // ───────────────────── Tab switching ─────────────────────
+    var tabBtns = document.querySelectorAll('.tab-btn');
+    var tabPanels = document.querySelectorAll('.tab-panel');
+    var loadedTabs = {};
+
+    tabBtns.forEach(function(btn) {
+        btn.addEventListener('click', function() {
+            var tab = btn.getAttribute('data-tab');
+            tabBtns.forEach(function(b) { b.classList.remove('active'); });
+            tabPanels.forEach(function(p) { p.classList.remove('active'); });
+            btn.classList.add('active');
+            document.getElementById('tab-' + tab).classList.add('active');
+            loadTab(tab);
+        });
+    });
+
+    function loadTab(tab) {
+        if (tab === 'users' && !loadedTabs.users) { loadUsers(); loadedTabs.users = true; }
+        if (tab === 'analytics') { loadAnalytics(); }
+        if (tab === 'support') { loadTickets(); }
+        if (tab === 'invoices' && !loadedTabs.invoices) { loadInvoices(); loadedTabs.invoices = true; }
+        if (tab === 'earnings') { loadEarnings(); }
+        if (tab === 'releases' && !loadedTabs.releases) { loadRelease(); loadedTabs.releases = true; }
+    }
+
+    // ───────────────────── Users ─────────────────────
+    function loadUsers() {
+        fetch('/admin/api/users').then(function(r) { return r.json(); }).then(function(data) {
+            allUsers = data.users || [];
+            renderUsers(allUsers);
+        }).catch(function() {
+            document.getElementById('usersTableBody').innerHTML = '<tr><td colspan="10" class="empty-state">Failed to load users.</td></tr>';
+        });
+    }
+
+    function renderUsers(users) {
+        var tbody = document.getElementById('usersTableBody');
+        if (!users.length) {
+            tbody.innerHTML = '<tr><td colspan="10" class="empty-state">No users found.</td></tr>';
+            return;
+        }
+        var html = '';
+        users.forEach(function(u) {
+            if (u.deleted) return;
+            var color = avatarColor(u.name);
+            var letter = avatarLetter(u.name);
+            var roleBadge = (u.role === 'admin' || u.role === 'super_admin')
+                ? '<span class="badge badge-admin">' + esc(u.role) + '</span>'
+                : '<span class="badge badge-user">user</span>';
+
+            var planStatus = u.plan_status || 'active';
+            var statusBadge = '<span class="badge badge-' + planStatus + '">' + esc(planStatus) + '</span>';
+            var planInfo = statusBadge + ' ' + esc((u.plan||'free').toUpperCase());
+            if (u.plan_price) planInfo += ' <span class="text-muted">(' + formatRs(u.plan_price) + ')</span>';
+
+            var downloadedAt = u.downloaded_at ? formatDate(u.downloaded_at) : 'No';
+            var devicesText = (u.devices_count || 0) + '/' + (u.devices_max || 2);
+
+            html += '<tr data-uid="' + esc(u.uid) + '">'
+                + '<td><div class="avatar" style="background:' + color + '">' + letter + '</div></td>'
+                + '<td>' + esc(u.name) + '</td>'
+                + '<td>' + esc(u.email) + '</td>'
+                + '<td>' + roleBadge + '</td>'
+                + '<td>' + planInfo + '</td>'
+                + '<td>' + (u.plan !== 'free' && planStatus === 'active' ? '<button class="btn btn-danger btn-sm" onclick="revokePlan(\'' + esc(u.uid) + '\')">Revoke</button>' : '-') + '</td>'
+                + '<td>' + downloadedAt + '</td>'
+                + '<td class="devices-info">' + devicesText + ' <button class="btn-link" onclick="resetDevices(\'' + esc(u.uid) + '\')">Reset</button></td>'
+                + '<td><select class="action-select" onchange="assignPlan(\'' + esc(u.uid) + '\', this.value); this.selectedIndex=0;">'
+                + '<option value="">Assign...</option>'
+                + '<option value="free|0">Free</option>'
+                + '<option value="basic|499">Basic (Rs.499)</option>'
+                + '<option value="essential|999">Essential (Rs.999)</option>'
+                + '<option value="pro|1499">Pro (Rs.1499)</option>'
+                + '<option value="ultimate|2499">Ultimate (Rs.2499)</option>'
+                + '</select></td>'
+                + '<td><button class="btn btn-danger btn-sm" onclick="deleteUser(\'' + esc(u.uid) + '\')" title="Delete">&#128465;</button></td>'
+                + '</tr>';
+        });
+        tbody.innerHTML = html || '<tr><td colspan="10" class="empty-state">No users found.</td></tr>';
+    }
+
+    // Search filter
+    document.getElementById('userSearch').addEventListener('input', function() {
+        var q = this.value.toLowerCase();
+        if (!q) { renderUsers(allUsers); return; }
+        var filtered = allUsers.filter(function(u) {
+            return (u.name||'').toLowerCase().indexOf(q) !== -1 || (u.email||'').toLowerCase().indexOf(q) !== -1;
+        });
+        renderUsers(filtered);
+    });
+
+    // Export CSV
+    window.exportCSV = function() {
+        window.location.href = '/admin/api/users/export-csv';
+    };
+
+    // Create user modal
+    window.showCreateModal = function() { document.getElementById('createUserModal').classList.add('show'); };
+    window.hideCreateModal = function() {
+        document.getElementById('createUserModal').classList.remove('show');
+        document.getElementById('createUserMsg').style.display = 'none';
+    };
+
+    window.createUser = function() {
+        var name = document.getElementById('newUserName').value.trim();
+        var email = document.getElementById('newUserEmail').value.trim();
+        var password = document.getElementById('newUserPassword').value.trim();
+        var role = document.getElementById('newUserRole').value;
+        var plan = document.getElementById('newUserPlan').value;
+        var msg = document.getElementById('createUserMsg');
+
+        if (!name || !email || !password) {
+            msg.textContent = 'All fields are required.';
+            msg.style.display = 'block';
+            return;
+        }
+
+        fetch('/admin/api/users', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({name:name, email:email, password:password, role:role, plan:plan})
+        }).then(function(r) { return r.json(); }).then(function(data) {
+            if (data.ok) {
+                hideCreateModal();
+                document.getElementById('newUserName').value = '';
+                document.getElementById('newUserEmail').value = '';
+                document.getElementById('newUserPassword').value = '';
+                loadedTabs.users = false;
+                loadUsers();
+            } else {
+                msg.textContent = data.message || 'Failed to create user.';
+                msg.style.display = 'block';
+            }
+        }).catch(function() {
+            msg.textContent = 'Network error.';
+            msg.style.display = 'block';
+        });
+    };
+
+    // Assign plan
+    window.assignPlan = function(uid, val) {
+        if (!val) return;
+        var parts = val.split('|');
+        var plan = parts[0];
+        var price = parseInt(parts[1] || '0', 10);
+        if (!confirm('Assign ' + plan.toUpperCase() + ' plan (Rs.' + price + ') to this user?')) return;
+
+        fetch('/admin/api/users/' + uid + '/assign-plan', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({plan: plan, price: price, payment_id: 'ADMIN-' + Date.now()})
+        }).then(function(r) { return r.json(); }).then(function(data) {
+            alert(data.message);
+            loadedTabs.users = false;
+            loadUsers();
+        }).catch(function() { alert('Network error.'); });
+    };
+
+    // Revoke plan
+    window.revokePlan = function(uid) {
+        if (!confirm('Revoke this user\'s plan?')) return;
+        fetch('/admin/api/users/' + uid + '/revoke', {method:'POST'})
+            .then(function(r) { return r.json(); })
+            .then(function(data) { alert(data.message); loadedTabs.users = false; loadUsers(); })
+            .catch(function() { alert('Network error.'); });
+    };
+
+    // Reset devices
+    window.resetDevices = function(uid) {
+        if (!confirm('Reset all devices for this user?')) return;
+        fetch('/admin/api/users/' + uid + '/reset-devices', {method:'POST'})
+            .then(function(r) { return r.json(); })
+            .then(function(data) { alert(data.message); loadedTabs.users = false; loadUsers(); })
+            .catch(function() { alert('Network error.'); });
+    };
+
+    // Delete user
+    window.deleteUser = function(uid) {
+        if (!confirm('Delete this user? This is a soft delete.')) return;
+        fetch('/admin/api/users/' + uid, {method:'DELETE'})
+            .then(function(r) { return r.json(); })
+            .then(function(data) { alert(data.message); loadedTabs.users = false; loadUsers(); })
+            .catch(function() { alert('Network error.'); });
+    };
+
+    // ───────────────────── Analytics ─────────────────────
+    function loadAnalytics() {
+        fetch('/admin/api/analytics').then(function(r) { return r.json(); }).then(function(data) {
+            document.getElementById('statTotal').textContent = data.total_users || 0;
+            document.getElementById('statActive').textContent = data.active_subs || 0;
+            document.getElementById('stat7d').textContent = data.signups_7d || 0;
+            document.getElementById('stat30d').textContent = data.signups_30d || 0;
+
+            var breakdown = data.plan_breakdown || {};
+            var list = document.getElementById('planBreakdown');
+            var keys = Object.keys(breakdown);
+            if (!keys.length) {
+                list.innerHTML = '<li class="empty-state">No active subscriptions.</li>';
+                return;
+            }
+            list.innerHTML = keys.map(function(k) {
+                return '<li><span class="plan-name">' + esc(k) + '</span><span class="plan-count">' + breakdown[k] + '</span></li>';
+            }).join('');
+        }).catch(function() {});
+    }
+
+    // ───────────────────── Support ─────────────────────
+    function loadTickets() {
+        fetch('/admin/api/support-tickets').then(function(r) { return r.json(); }).then(function(data) {
+            var tickets = data.tickets || [];
+            var openCount = tickets.filter(function(t) { return t.status !== 'resolved'; }).length;
+            var badge = document.getElementById('supportBadge');
+            if (openCount > 0) { badge.textContent = openCount; badge.style.display = 'inline-flex'; }
+            else { badge.style.display = 'none'; }
+
+            var tbody = document.getElementById('ticketsTableBody');
+            if (!tickets.length) {
+                tbody.innerHTML = '<tr><td colspan="6" class="empty-state">No support tickets.</td></tr>';
+                return;
+            }
+            var html = tickets.map(function(t) {
+                var statusBadge = t.status === 'resolved'
+                    ? '<span class="badge badge-resolved">Resolved</span>'
+                    : '<span class="badge badge-open">Open</span>';
+                var actions = t.status !== 'resolved'
+                    ? '<button class="btn btn-sm btn-primary" onclick="resolveTicket(\'' + esc(t.ticket_id) + '\')">Resolve</button>'
+                    : '-';
+                return '<tr>'
+                    + '<td>' + esc(t.user_name || t.name || '-') + '</td>'
+                    + '<td>' + esc(t.email || '-') + '</td>'
+                    + '<td>' + esc(t.message || t.subject || '-') + '</td>'
+                    + '<td>' + formatDate(t.created_at) + '</td>'
+                    + '<td>' + statusBadge + '</td>'
+                    + '<td>' + actions + '</td>'
+                    + '</tr>';
+            }).join('');
+            tbody.innerHTML = html;
+        }).catch(function() {
+            document.getElementById('ticketsTableBody').innerHTML = '<tr><td colspan="6" class="empty-state">Failed to load tickets.</td></tr>';
+        });
+    }
+
+    window.resolveTicket = function(ticketId) {
+        if (!confirm('Mark this ticket as resolved?')) return;
+        fetch('/admin/api/support-tickets/' + ticketId + '/resolve', {method:'POST'})
+            .then(function(r) { return r.json(); })
+            .then(function(data) { alert(data.message); loadTickets(); })
+            .catch(function() { alert('Network error.'); });
+    };
+
+    // ───────────────────── Invoices ─────────────────────
+    function loadInvoices() {
+        fetch('/admin/api/invoices').then(function(r) { return r.json(); }).then(function(data) {
+            var invoices = data.invoices || [];
+            var tbody = document.getElementById('invoicesTableBody');
+            if (!invoices.length) {
+                tbody.innerHTML = '<tr><td colspan="6" class="empty-state">No invoices.</td></tr>';
+                return;
+            }
+            var html = invoices.map(function(inv) {
+                return '<tr>'
+                    + '<td>' + esc(inv.invoice_id) + '</td>'
+                    + '<td>' + esc(inv.uid || '-') + '</td>'
+                    + '<td>' + esc((inv.plan||'').toUpperCase()) + '</td>'
+                    + '<td>' + formatRs(inv.amount) + '</td>'
+                    + '<td>' + esc(inv.payment_id || '-') + '</td>'
+                    + '<td>' + formatDate(inv.created_at) + '</td>'
+                    + '</tr>';
+            }).join('');
+            tbody.innerHTML = html;
+        }).catch(function() {
+            document.getElementById('invoicesTableBody').innerHTML = '<tr><td colspan="6" class="empty-state">Failed to load invoices.</td></tr>';
+        });
+    }
+
+    // ───────────────────── Earnings ─────────────────────
+    function loadEarnings() {
+        fetch('/admin/api/earnings').then(function(r) { return r.json(); }).then(function(data) {
+            earningsData = data;
+            document.getElementById('revToday').textContent = formatRs(data.today);
+            document.getElementById('revWeek').textContent = formatRs(data.week);
+            document.getElementById('revMonth').textContent = formatRs(data.month);
+            document.getElementById('rev6m').textContent = formatRs(data.six_months);
+            document.getElementById('rev1y').textContent = formatRs(data.one_year);
+            document.getElementById('revAll').textContent = formatRs(data.all_time);
+
+            var txns = data.transactions || [];
+            var tbody = document.getElementById('earningsTableBody');
+            if (!txns.length) {
+                tbody.innerHTML = '<tr><td colspan="5" class="empty-state">No transactions.</td></tr>';
+                return;
+            }
+            var html = txns.map(function(t) {
+                return '<tr>'
+                    + '<td>' + esc(t.invoice_id) + '</td>'
+                    + '<td>' + esc((t.plan||'').toUpperCase()) + '</td>'
+                    + '<td>' + formatRs(t.amount) + '</td>'
+                    + '<td>' + esc(t.payment_id || '-') + '</td>'
+                    + '<td>' + formatDate(t.created_at) + '</td>'
+                    + '</tr>';
+            }).join('');
+            tbody.innerHTML = html;
+        }).catch(function() {
+            document.getElementById('earningsTableBody').innerHTML = '<tr><td colspan="5" class="empty-state">Failed to load earnings.</td></tr>';
+        });
+    }
+
+    window.downloadEarningsCSV = function() {
+        if (!earningsData || !earningsData.transactions) return;
+        var rows = [['Invoice #','Plan','Amount','Payment ID','Date']];
+        earningsData.transactions.forEach(function(t) {
+            rows.push([t.invoice_id, t.plan, t.amount, t.payment_id||'', t.created_at||'']);
+        });
+        var csv = rows.map(function(r) { return r.map(function(c) { return '"' + String(c).replace(/"/g,'""') + '"'; }).join(','); }).join('\n');
+        var blob = new Blob([csv], {type:'text/csv'});
+        var a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'earnings_export.csv';
+        a.click();
+    };
+
+    // ───────────────────── Releases ─────────────────────
+    function loadRelease() {
+        fetch('/admin/api/release').then(function(r) { return r.json(); }).then(function(data) {
+            document.getElementById('releaseVersion').value = data.version || '1.0.0';
+        }).catch(function() {});
+    }
+
+    window.saveRelease = function() {
+        var version = document.getElementById('releaseVersion').value.trim();
+        if (!version) return;
+        fetch('/admin/api/release', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({version: version})
+        }).then(function(r) { return r.json(); }).then(function(data) {
+            var msg = document.getElementById('releaseMsg');
+            msg.textContent = data.message;
+            msg.style.color = data.ok ? 'var(--green)' : 'var(--red)';
+            msg.style.display = 'block';
+            setTimeout(function() { msg.style.display = 'none'; }, 3000);
+        }).catch(function() { alert('Network error.'); });
+    };
+
+    // ───────────────────── Init ─────────────────────
+    loadTab('users');
+})();
+</script>
+</body>
+</html>
