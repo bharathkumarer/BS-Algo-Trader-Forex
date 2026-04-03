@@ -497,24 +497,10 @@ def create_app(state: AppState = None) -> FastAPI:
         state.license_refresh_token = None
         return {"ok": True}
 
-    _last_profile_refresh = {"time": 0}
-
     @app.get("/api/auth/status")
     async def api_auth_status():
-        """Return current license status."""
-        import time as _time
+        """Return current license status — instant, no network calls."""
         from bs_algo.licensing.license_gate import license_gate
-        # Refresh from Firestore at most once per 60 seconds
-        now = _time.time()
-        if (state.license_client and state.license_client.id_token
-                and now - _last_profile_refresh["time"] > 60):
-            try:
-                profile = state.license_client.get_user_profile()
-                if profile:
-                    license_gate.update(profile)
-                _last_profile_refresh["time"] = now
-            except Exception:
-                pass
         return {
             "logged_in": license_gate.logged_in,
             "plan": license_gate.get_plan_display(),
@@ -527,6 +513,22 @@ def create_app(state: AppState = None) -> FastAPI:
 
     # ===================================================================
     # Page routes (HTML)
+    @app.post("/api/auth/refresh")
+    async def api_auth_refresh():
+        """Explicitly refresh plan from Firestore (call after plan changes)."""
+        from bs_algo.licensing.license_gate import license_gate
+        from bs_algo.licensing import license_cache
+        if state.license_client and state.license_client.id_token:
+            try:
+                profile = state.license_client.get_user_profile()
+                if profile:
+                    license_gate.update(profile)
+                    license_cache.save_cache(profile)
+                    return {"ok": True, "plan": license_gate.get_plan_display()}
+            except Exception as e:
+                return {"ok": False, "message": str(e)}
+        return {"ok": False, "message": "Not logged in"}
+
     # ===================================================================
 
     @app.get("/", response_class=HTMLResponse)
