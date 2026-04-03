@@ -1,0 +1,73 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Helper: check if the authenticated user has role "admin"
+    function isAdmin() {
+      return request.auth != null
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == "admin";
+    }
+
+    // ---------------------------------------------------------------
+    // User profiles
+    // ---------------------------------------------------------------
+    match /users/{uid} {
+      allow read:   if request.auth != null && (request.auth.uid == uid || isAdmin());
+      allow create: if request.auth != null && request.auth.uid == uid;
+      allow update: if request.auth != null && request.auth.uid == uid;
+    }
+
+    // ---------------------------------------------------------------
+    // Device registrations (subcollection per user)
+    // ---------------------------------------------------------------
+    match /devices/{uid}/active_devices/{deviceId} {
+      allow read, write: if request.auth != null && (request.auth.uid == uid || isAdmin());
+    }
+
+    // ---------------------------------------------------------------
+    // Subscription plans (public read, admin write)
+    // ---------------------------------------------------------------
+    match /plans/{planId} {
+      allow read:  if true;
+      allow write: if request.auth != null && isAdmin();
+    }
+
+    // ---------------------------------------------------------------
+    // Invoices (admin only)
+    // ---------------------------------------------------------------
+    match /invoices/{invoiceId} {
+      allow read, write: if request.auth != null && isAdmin();
+    }
+
+    // ---------------------------------------------------------------
+    // Support tickets
+    // ---------------------------------------------------------------
+    match /support_tickets/{ticketId} {
+      allow create:         if request.auth != null;
+      allow read, update, delete: if request.auth != null && isAdmin();
+    }
+
+    // ---------------------------------------------------------------
+    // App configuration (public read, admin write)
+    // ---------------------------------------------------------------
+    match /app_config/{docId} {
+      allow read:  if true;
+      allow write: if request.auth != null && isAdmin();
+    }
+
+    // ---------------------------------------------------------------
+    // Admin audit log
+    // ---------------------------------------------------------------
+    match /admin_audit_log/{logId} {
+      allow read, write: if request.auth != null && isAdmin();
+    }
+
+    // ---------------------------------------------------------------
+    // Counters (admin only)
+    // ---------------------------------------------------------------
+    match /counters/{counterId} {
+      allow read, write: if request.auth != null && isAdmin();
+    }
+  }
+}
