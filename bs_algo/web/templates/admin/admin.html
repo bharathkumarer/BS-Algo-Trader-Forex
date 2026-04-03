@@ -257,12 +257,13 @@ select:focus, input:focus { border-color: var(--accent); }
                             <th>Revoke</th>
                             <th>Downloaded</th>
                             <th>Devices</th>
+                            <th>Password</th>
                             <th>Assign Plan</th>
                             <th></th>
                         </tr>
                     </thead>
                     <tbody id="usersTableBody">
-                        <tr><td colspan="10" class="empty-state">Loading users...</td></tr>
+                        <tr><td colspan="11" class="empty-state">Loading users...</td></tr>
                     </tbody>
                 </table>
             </div>
@@ -482,14 +483,14 @@ select:focus, input:focus { border-color: var(--accent); }
             allUsers = data.users || [];
             renderUsers(allUsers);
         }).catch(function() {
-            document.getElementById('usersTableBody').innerHTML = '<tr><td colspan="10" class="empty-state">Failed to load users.</td></tr>';
+            document.getElementById('usersTableBody').innerHTML = '<tr><td colspan="11" class="empty-state">Failed to load users.</td></tr>';
         });
     }
 
     function renderUsers(users) {
         var tbody = document.getElementById('usersTableBody');
         if (!users.length) {
-            tbody.innerHTML = '<tr><td colspan="10" class="empty-state">No users found.</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="11" class="empty-state">No users found.</td></tr>';
             return;
         }
         var html = '';
@@ -518,6 +519,7 @@ select:focus, input:focus { border-color: var(--accent); }
                 + '<td>' + (u.plan !== 'free' && planStatus === 'active' ? '<button class="btn btn-danger btn-sm" onclick="revokePlan(\'' + esc(u.uid) + '\')">Revoke</button>' : '-') + '</td>'
                 + '<td>' + downloadedAt + '</td>'
                 + '<td class="devices-info">' + devicesText + ' <button class="btn-link" onclick="resetDevices(\'' + esc(u.uid) + '\')">Reset</button></td>'
+                + '<td><button class="btn-link" onclick="resetPassword(\'' + esc(u.uid) + '\')">Reset</button></td>'
                 + '<td><select class="action-select" onchange="assignPlan(\'' + esc(u.uid) + '\', this.value); this.selectedIndex=0;">'
                 + '<option value="">Assign...</option>'
                 + '<option value="free|0">Free</option>'
@@ -529,7 +531,7 @@ select:focus, input:focus { border-color: var(--accent); }
                 + '<td><button class="btn btn-danger btn-sm" onclick="deleteUser(\'' + esc(u.uid) + '\')" title="Delete">&#128465;</button></td>'
                 + '</tr>';
         });
-        tbody.innerHTML = html || '<tr><td colspan="10" class="empty-state">No users found.</td></tr>';
+        tbody.innerHTML = html || '<tr><td colspan="11" class="empty-state">No users found.</td></tr>';
     }
 
     // Search filter
@@ -615,6 +617,15 @@ select:focus, input:focus { border-color: var(--accent); }
         fetch('/admin/api/users/' + uid + '/revoke', {method:'POST'})
             .then(function(r) { return r.json(); })
             .then(function(data) { alert(data.message); loadedTabs.users = false; loadUsers(); })
+            .catch(function() { alert('Network error.'); });
+    };
+
+    // Reset password
+    window.resetPassword = function(uid) {
+        if (!confirm('Reset password for this user? A temporary password will be generated.')) return;
+        fetch('/admin/api/users/' + uid + '/reset-password', {method:'POST'})
+            .then(function(r) { return r.json(); })
+            .then(function(data) { alert(data.message || 'Password reset sent.'); })
             .catch(function() { alert('Network error.'); });
     };
 
