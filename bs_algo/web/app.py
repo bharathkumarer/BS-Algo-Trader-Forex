@@ -497,18 +497,24 @@ def create_app(state: AppState = None) -> FastAPI:
         state.license_refresh_token = None
         return {"ok": True}
 
+    _last_profile_refresh = {"time": 0}
+
     @app.get("/api/auth/status")
     async def api_auth_status():
         """Return current license status."""
+        import time as _time
         from bs_algo.licensing.license_gate import license_gate
-        # Refresh from Firestore if client available
-        if state.license_client and state.license_client.id_token:
+        # Refresh from Firestore at most once per 60 seconds
+        now = _time.time()
+        if (state.license_client and state.license_client.id_token
+                and now - _last_profile_refresh["time"] > 60):
             try:
                 profile = state.license_client.get_user_profile()
                 if profile:
                     license_gate.update(profile)
+                _last_profile_refresh["time"] = now
             except Exception:
-                pass  # Use cached state if refresh fails
+                pass
         return {
             "logged_in": license_gate.logged_in,
             "plan": license_gate.get_plan_display(),
