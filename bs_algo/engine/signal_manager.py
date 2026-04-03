@@ -6,6 +6,7 @@ import asyncio
 import logging
 import os
 import threading
+import uuid
 import numpy as np
 import pandas as pd
 from datetime import datetime, timedelta, timezone
@@ -94,7 +95,7 @@ class SignalManager:
         self.indicators = IndicatorEngine(settings.settings)
         self.ut_bot = UTBotEngine(settings.settings)
         self.structure = MarketStructureEngine(settings.settings)
-        self.confluence = ConfluenceEngine(settings.settings)
+        self.confluence = ConfluenceEngine(self._make_confluence_cfg(settings))
         self.entry_engine = EntryEngine(settings.settings)
 
         # State
@@ -105,7 +106,26 @@ class SignalManager:
         self.callbacks = []  # UI notification callbacks
         self._loop_task = None
         self._token_cache = {}  # {(exchange, symbol): token_info} — avoids repeated API calls
+        self._candle_cache = {}  # {symbol_interval: candle_list} — survives API failures
+        self._candle_cache_time = {}  # {symbol_interval: datetime} — when cache was last updated
+        self._last_signal_bar = {}  # {symbol: candle_timestamp_str} — prevents firing twice on same bar
         self.notifier = NotificationManager(settings)
+
+    @staticmethod
+    def _make_confluence_cfg(settings: "SettingsManager") -> dict:
+        """Build the settings dict for ConfluenceEngine.
+
+        Bridges the key-name gap between settings.json and ConfluenceEngine's
+        expected keys so the engine always receives the user's actual values.
+        """
+        s = settings.settings
+        return {
+            **s,
+            # Derive min_rr from reward_unit / risk_unit (settings.json uses those keys)
+            "min_rr": settings.get_min_rr(),
+            # ConfluenceEngine expects "filter_low_vol"; settings.json uses "filter_low_volume"
+            "filter_low_vol": s.get("filter_low_volume", True),
+        }
 
     def reload_settings(self):
         """Reload settings into all engines."""
@@ -113,7 +133,7 @@ class SignalManager:
         self.indicators = IndicatorEngine(s)
         self.ut_bot = UTBotEngine(s)
         self.structure = MarketStructureEngine(s)
-        self.confluence = ConfluenceEngine(s)
+        self.confluence = ConfluenceEngine(self._make_confluence_cfg(self.settings))
         self.entry_engine = EntryEngine(s)
         self.options.update_settings(s)
 
@@ -135,9 +155,14 @@ class SignalManager:
         """Return current time in IST."""
         return datetime.now(IST)
 
-    @staticmethod
-    def _is_market_open() -> bool:
-        """True if IST time is Mon-Fri 9:15 AM - 3:30 PM, excluding NSE holidays."""
+    def _is_market_open(self) -> bool:
+        """True if IST time is Mon-Fri 9:15 AM - 3:30 PM, excluding NSE holidays.
+
+        Set debug_force_market_open=true in settings.json to bypass this check
+        when testing outside market hours.
+        """
+        if self.settings.get_setting("debug_force_market_open", False):
+            return True
         now = datetime.now(IST)
         if now.weekday() >= 5:  # Saturday=5, Sunday=6
             return False
@@ -294,14 +319,23 @@ class SignalManager:
                 # Check daily loss limit
                 await self._check_daily_loss_limit()
 
-                # Wait for next candle interval — use shortest timeframe across all enabled indices
+                # Expire stale signals (older than 15 minutes)
+                self._expire_stale_signals()
+
+                # Wait until just after the next candle closes — align to candle boundary
+                # e.g. for 1-min: sleep until HH:MM:05 (5 seconds after each minute close)
+                # This ensures we always scan on a freshly-closed candle, not mid-formation.
                 indices = self.settings.get_tradeable_indices()
                 if indices:
                     min_tf = min(int(cfg.get("timeframe", "5")) for cfg in indices.values())
                 else:
                     min_tf = int(self.settings.get_setting("candle_timeframe", "5"))
-                interval_seconds = max(min_tf * 60, 60)  # minimum 60 seconds
-                await asyncio.sleep(interval_seconds)
+                interval_seconds = max(min_tf * 60, 60)
+
+                now = self._ist_now()
+                seconds_into_interval = (now.minute * 60 + now.second) % interval_seconds
+                seconds_until_next_close = interval_seconds - seconds_into_interval + 5  # +5s buffer
+                await asyncio.sleep(seconds_until_next_close)
 
             except asyncio.CancelledError:
                 break
@@ -310,13 +344,14 @@ class SignalManager:
                 await asyncio.sleep(10)
 
     async def _process_all_indices(self):
-        """Process signals for all enabled tradeable indices."""
+        """Process signals for all enabled tradeable indices, and fetch data for monitor-only indices."""
         if not self._is_market_open():
             logger.info("Market closed, skipping signal scan")
             return
 
+        # Tradeable indices: full signal processing
         indices = self.settings.get_tradeable_indices()
-
+        logger.info(f"[LOOP] Scanning {len(indices)} tradeable indices: {list(indices.keys())}")
         for i, (symbol, config) in enumerate(indices.items()):
             try:
                 if i > 0:
@@ -325,16 +360,31 @@ class SignalManager:
             except Exception as e:
                 logger.error(f"Error processing {symbol}: {e}", exc_info=True)
 
-    async def _process_index(self, symbol: str, config: dict):
+        # Monitor-only indices (e.g. SENSEX): fetch data for ticker/sentiment only, no signals
+        all_enabled = self.settings.get_enabled_indices()
+        monitor_only = {k: v for k, v in all_enabled.items() if not v.get("trade_enabled")}
+        for symbol, config in monitor_only.items():
+            try:
+                await asyncio.sleep(2)
+                await self._process_index(symbol, config, monitor_only=True)
+            except Exception as e:
+                logger.error(f"Error processing monitor index {symbol}: {e}", exc_info=True)
+
+    async def _process_index(self, symbol: str, config: dict, monitor_only: bool = False):
         """Process one index — fetch data, compute indicators, check signals."""
         timeframe = config.get("timeframe", self.settings.get_setting("candle_timeframe", "5"))
         interval = TIMEFRAME_MAP.get(timeframe, "FIVE_MINUTE")
         tf_minutes = int(timeframe) if timeframe != "1D" else 1440
 
-        # Fetch candle data (500 candles for EMA200 warm-up)
-        candles = await self._fetch_candles(symbol, config["exchange"], interval)
+        # Fetch candle data — try cached data first, then API with retries
+        candles = await self._fetch_candles_with_cache(symbol, config["exchange"], interval)
         if candles is None or len(candles) < 200:
-            logger.warning(f"Insufficient candle data for {symbol}: {len(candles) if candles is not None else 0}")
+            logger.warning(
+                f"Insufficient candle data for {symbol}: "
+                f"{len(candles) if candles is not None else 0} bars "
+                f"(need ≥200 for EMA200 warmup). "
+                f"Check AngelOne connection and that the market has been open today."
+            )
             return
 
         df = self._candles_to_dataframe(candles)
@@ -344,6 +394,14 @@ class SignalManager:
             ind = self.indicators.compute(df, tf_minutes)
             ut = self.ut_bot.compute(df)
             ms = self.structure.compute(df, ind["atr_val"], ind["ema200"])
+
+            # Forward timeframe flags to ConfluenceEngine — these are computed per-call
+            # by IndicatorEngine but ConfluenceEngine only reads them from __init__ settings.
+            # Updating them here ensures CE uses the correct tf context for every index/timeframe.
+            self.confluence.is_intraday  = bool(ind["is_intraday"])
+            self.confluence.is_scalp_tf  = bool(ind["is_scalp_tf"])
+            self.confluence.is_swing_tf  = bool(ind["is_swing_tf"])
+            self.confluence.is_daily_plus = bool(ind["is_daily_plus"])
         except (KeyError, ValueError, TypeError) as e:
             logger.error(f"Engine compute error for {symbol}: {e}", exc_info=True)
             return
@@ -460,7 +518,9 @@ class SignalManager:
             "df": df,  # Store DataFrame for ticker prices
         }
 
-        # Check for signals on last bar
+        # Check for signals on last bar (skip for monitor-only indices like SENSEX)
+        if monitor_only:
+            return
         buy_signal = _last(conf.get("buy_signal", False))
         sell_signal = _last(conf.get("sell_signal", False))
 
@@ -500,10 +560,20 @@ class SignalManager:
                 logger.info(f"[FILTER] {symbol} signal ignored — max positions ({max_positions}) reached")
             return
 
+        # ── One signal per bar — skip if we already fired on this candle ──
+        # Each scan re-computes the full series; without this check the same bar
+        # would fire a new signal every minute until the candle closes.
+        last_bar_ts = str(df["datetime"].iloc[-1]) if "datetime" in df.columns else ""
+        if (buy_signal or sell_signal) and self._last_signal_bar.get(symbol) == last_bar_ts:
+            logger.debug(f"[DEDUP] {symbol} signal already fired on bar {last_bar_ts}, skipping")
+            return
+
         # Process signal
         if buy_signal:
+            self._last_signal_bar[symbol] = last_bar_ts
             await self._handle_signal(symbol, config, "BUY", entry, conf)
         elif sell_signal:
+            self._last_signal_bar[symbol] = last_bar_ts
             await self._handle_signal(symbol, config, "SELL", entry, conf)
 
     async def _handle_signal(
@@ -518,24 +588,37 @@ class SignalManager:
             logger.info(f"Signal ignored — too close to market close ({symbol} {direction})")
             return
 
-        if direction == "BUY":
-            entry_price = float(entry_data.get("bull_entry", 0))
-            sl_price = float(entry_data.get("bull_sl", 0))
-            tp_price = float(entry_data.get("bull_tp", 0))
-            rr = float(entry_data.get("bull_rr", 0))
-            momentum = float(entry_data.get("bull_momentum", 0))
-        else:
-            entry_price = float(entry_data.get("bear_entry", 0))
-            sl_price = float(entry_data.get("bear_sl", 0))
-            tp_price = float(entry_data.get("bear_tp", 0))
-            rr = float(entry_data.get("bear_rr", 0))
-            momentum = float(entry_data.get("bear_momentum", 0))
+        def _scalar(v, default=0):
+            """Extract a Python scalar from a numpy array or return as-is."""
+            if isinstance(v, np.ndarray):
+                return v.flat[-1] if v.size > 0 else default
+            if hasattr(v, "iloc"):  # pandas Series
+                return v.iloc[-1] if len(v) > 0 else default
+            return v
 
-        bull_conf = float(conf_data.get("bull_conf", 0)) if direction == "BUY" else float(conf_data.get("bear_conf", 0))
-        factors = int(conf_data.get("bull_factors", 0)) if direction == "BUY" else int(conf_data.get("bear_factors", 0))
-        signal_path = conf_data.get("signal_path", "unknown")
+        if direction == "BUY":
+            entry_price = float(_scalar(entry_data.get("bull_entry", 0)))
+            sl_price = float(_scalar(entry_data.get("bull_sl", 0)))
+            tp_price = float(_scalar(entry_data.get("bull_tp", 0)))
+            rr = float(_scalar(entry_data.get("bull_rr", 0)))
+            momentum = float(_scalar(entry_data.get("bull_momentum", 0)))
+        else:
+            entry_price = float(_scalar(entry_data.get("bear_entry", 0)))
+            sl_price = float(_scalar(entry_data.get("bear_sl", 0)))
+            tp_price = float(_scalar(entry_data.get("bear_tp", 0)))
+            rr = float(_scalar(entry_data.get("bear_rr", 0)))
+            momentum = float(_scalar(entry_data.get("bear_momentum", 0)))
+
+        conf_key = "bull_conf" if direction == "BUY" else "bear_conf"
+        factor_key = "bull_factors" if direction == "BUY" else "bear_factors"
+        bull_conf = float(_scalar(conf_data.get(conf_key, 0)))
+        factors = int(_scalar(conf_data.get(factor_key, 0)))
+        _path_int = int(_scalar(conf_data.get("signal_path", 0)))
+        _PATH_NAMES = {1: "ICT Confluence", 2: "EMA Trend", 3: "UT Bot"}
+        signal_path = _PATH_NAMES.get(abs(_path_int), "Unknown")
 
         signal_data = {
+            "signal_id": str(uuid.uuid4()),
             "index_name": symbol,
             "direction": direction,
             "entry_price": round(entry_price, 2),
@@ -552,16 +635,22 @@ class SignalManager:
         }
 
         # Log signal
-        self.db.insert_signal({
+        db_signal_id = self.db.insert_signal({
             "timestamp": signal_data["timestamp"],
             "index_name": symbol,
             "direction": direction,
             "signal_path": signal_path,
-            "confluence_score": bull_conf,
+            "confluence_score": round(bull_conf, 1),
             "factor_count": factors,
+            "entry_price": round(entry_price, 2),
+            "sl_price": round(sl_price, 2),
+            "tp_price": round(tp_price, 2),
+            "rr": round(rr, 2),
+            "momentum": round(momentum, 2),
             "was_executed": 0,
             "was_skipped": 0,
         })
+        signal_data["db_signal_id"] = db_signal_id
 
         logger.info(
             f"SIGNAL: {direction} {symbol} | Entry: {entry_price:.2f} | "
@@ -596,19 +685,18 @@ class SignalManager:
                         f"Signal skipped on expiry day after 2 PM — confluence {conf_score:.1f}% <= 70 "
                         f"({signal_data.get('index_name', '')} {signal_data.get('direction', '')})"
                     )
-                    return
+                    return False
 
         try:
             # Get option chain and select strike
             spot_price = signal_data["entry_price"]
 
-            if self.client and self.client.is_connected:
-                # Calculate nearest expiry and days to expiry
+            if self.client and self.client.is_connected and not self.executor.is_paper:
+                # Live mode — must use real option chain
                 nearest_expiry, dte = self._get_nearest_expiry(
                     signal_data["index_name"],
                     config.get("expiry_preference", "weekly")
                 )
-
                 chain = self.client.get_option_chain(
                     signal_data["index_name"],
                     config["exchange"],
@@ -617,36 +705,84 @@ class SignalManager:
                 strike = self.options.select_strike(
                     spot_price, chain if isinstance(chain, list) else [],
                     signal_data["direction"],
-                    max(dte, 1),  # At least 1 DTE for Greeks calculation
+                    max(dte, 1),
                 )
             else:
-                # Paper mode without connection — create synthetic strike
+                # Paper mode — use synthetic strike (fast, no API call)
                 strike = self._create_synthetic_strike(signal_data)
 
+            logger.info(f"[EXECUTE] {signal_data['index_name']} strike={strike}")
+
             if not strike:
-                logger.warning(f"No suitable strike found for {signal_data['index_name']}")
-                return
+                msg = f"No strike found for {signal_data['index_name']} — cannot execute"
+                logger.warning(msg)
+                self._notify({"type": "alert", "message": msg})
+                return False
+
+            # ── SL/TP conversion for paper mode ──
+            # Real signals: SL/TP are in INDEX price space (e.g. 23400).
+            # Demo signals: SL/TP are already in OPTION price space (e.g. 240).
+            # The Position tracks LTP in OPTION price space (strike_data["ltp"]).
+            # Heuristic: entry_price > 1000 → index space → must convert.
+            if self.executor.is_paper:
+                raw_entry = float(signal_data["entry_price"])
+                raw_sl = float(signal_data["sl_price"])
+                raw_tp = float(signal_data["tp_price"])
+                opt_ltp = float(strike["ltp"])
+                delta = abs(float(strike.get("delta", 0.5)))
+                if raw_entry > 1000:
+                    # Real signal: prices are index-space, convert to option-space
+                    if signal_data["direction"] == "BUY":
+                        exec_sl = max(0.50, round(opt_ltp - (raw_entry - raw_sl) * delta, 2))
+                        exec_tp = max(0.50, round(opt_ltp + (raw_tp - raw_entry) * delta, 2))
+                    else:  # SELL (PE appreciates when index falls)
+                        exec_sl = max(0.50, round(opt_ltp - (raw_sl - raw_entry) * delta, 2))
+                        exec_tp = max(0.50, round(opt_ltp + (raw_entry - raw_tp) * delta, 2))
+                    logger.info(
+                        f"[EXECUTE] Paper SL/TP (index→option): idx_entry={raw_entry} "
+                        f"idx_sl={raw_sl} idx_tp={raw_tp} opt_ltp={opt_ltp} "
+                        f"→ opt_sl={exec_sl} opt_tp={exec_tp}"
+                    )
+                else:
+                    # Demo signal: prices already in option-space, use as-is
+                    exec_sl = max(0.50, raw_sl)
+                    exec_tp = max(0.50, raw_tp)
+                    logger.info(
+                        f"[EXECUTE] Paper SL/TP (demo, option-space): entry={raw_entry} "
+                        f"sl={exec_sl} tp={exec_tp}"
+                    )
+            else:
+                exec_sl = signal_data["sl_price"]
+                exec_tp = signal_data["tp_price"]
 
             position = self.executor.execute_signal(
                 index_name=signal_data["index_name"],
                 direction=signal_data["direction"],
                 strike_data=strike,
                 entry_price=signal_data["entry_price"],
-                sl_price=signal_data["sl_price"],
-                tp_price=signal_data["tp_price"],
+                sl_price=exec_sl,
+                tp_price=exec_tp,
                 lots=signal_data["lots"],
                 lot_size=signal_data["lot_size"],
                 signal_path=signal_data["signal_path"],
                 confluence_score=signal_data["confluence_score"],
                 factor_count=signal_data["factor_count"],
+                db_signal_id=signal_data.get("db_signal_id"),
             )
 
             if position:
-                # Update signal as executed
-                logger.info(f"Signal executed: {signal_data['direction']} {signal_data['index_name']}")
+                logger.info(f"Signal executed: {signal_data['direction']} {signal_data['index_name']} → trade_id={position.trade_id}")
                 self.notifier.notify_trade_executed(signal_data)
+                return True
+            else:
+                msg = f"Trade rejected for {signal_data['index_name']} — check funds or daily loss limit"
+                logger.warning(msg)
+                self._notify({"type": "alert", "message": msg})
+                return False
         except Exception as e:
             logger.error(f"Signal execution error: {e}", exc_info=True)
+            self._notify({"type": "alert", "message": f"Execution error: {e}"})
+            return False
 
     def _get_nearest_expiry(self, index_name: str, preference: str = "weekly") -> tuple:
         """Calculate nearest expiry date and days to expiry.
@@ -751,23 +887,46 @@ class SignalManager:
             "open_interest": 10000,
         }
 
-    async def confirm_signal(self, signal_index: int) -> bool:
-        """Confirm a pending signal for execution."""
+    def get_pending_signals(self) -> list:
+        """Return pending signals, auto-expiring any older than 15 minutes."""
+        self._expire_stale_signals()
+        return self.pending_signals
+
+    def _expire_stale_signals(self, max_age_minutes: int = 15):
+        """Remove pending signals older than max_age_minutes."""
+        cutoff = datetime.now() - timedelta(minutes=max_age_minutes)
         with self._signal_lock:
-            if signal_index < len(self.pending_signals):
-                signal = self.pending_signals.pop(signal_index)
+            before = len(self.pending_signals)
+            self.pending_signals = [
+                s for s in self.pending_signals
+                if datetime.fromisoformat(s["timestamp"]) >= cutoff
+            ]
+            removed = before - len(self.pending_signals)
+        if removed:
+            logger.info(f"Expired {removed} stale signal(s) older than {max_age_minutes} minutes")
+
+    async def confirm_signal(self, signal_id: str) -> bool:
+        """Confirm a pending signal for execution (lookup by stable signal_id)."""
+        with self._signal_lock:
+            for i, s in enumerate(self.pending_signals):
+                if s.get("signal_id") == signal_id:
+                    signal = self.pending_signals.pop(i)
+                    break
             else:
+                logger.warning(f"confirm_signal: signal_id {signal_id!r} not found in {len(self.pending_signals)} pending signals")
                 return False
         config = self.settings.indices.get(signal["index_name"], {})
-        await self._execute_signal(signal, config)
-        return True
+        result = await self._execute_signal(signal, config)
+        return result
 
-    async def skip_signal(self, signal_index: int):
-        """Skip a pending signal."""
+    async def skip_signal(self, signal_id: str):
+        """Skip a pending signal (lookup by stable signal_id)."""
         with self._signal_lock:
-            if signal_index < len(self.pending_signals):
-                signal = self.pending_signals.pop(signal_index)
-                logger.info(f"Signal skipped: {signal['direction']} {signal['index_name']}")
+            for i, s in enumerate(self.pending_signals):
+                if s.get("signal_id") == signal_id:
+                    signal = self.pending_signals.pop(i)
+                    logger.info(f"Signal skipped: {signal['direction']} {signal['index_name']}")
+                    break
 
     def _generate_daily_summary(self) -> dict:
         """Generate end-of-day summary data."""
@@ -831,7 +990,7 @@ class SignalManager:
                 logger.info(f"Market closing — {self.positions.open_count} positions will carry forward (auto-exit OFF)")
                 self._notify({"type": "alert", "message": f"{self.positions.open_count} position(s) will carry forward overnight"})
 
-        if hm >= (15, 30):
+        if hm >= (15, 30) and not self.settings.get_setting("debug_force_market_open", False):
             if self.state != AlgoState.STOPPED:
                 logger.info("Market closed — stopping algo (positions remain if any)")
                 # Generate and dispatch daily summary
@@ -869,9 +1028,25 @@ class SignalManager:
     async def _check_positions(self):
         """Check SL/TP on all active positions."""
         for trade_id, pos in list(self.positions.positions.items()):
-            exit_reason = pos.check_sl_tp(pos.current_ltp)
+            ltp = pos.current_ltp
+            if pos.is_paper:
+                # Paper positions always BUY the option (CE or PE).
+                # Use long-option logic: sl_hit when price drops to sl, tp_hit when price rises to tp.
+                if ltp <= pos.sl_price:
+                    exit_reason = "sl_hit"
+                elif ltp >= pos.tp_price:
+                    exit_reason = "tp_hit"
+                else:
+                    exit_reason = None
+            else:
+                exit_reason = pos.check_sl_tp(ltp)
             if exit_reason:
                 self.executor.exit_position(trade_id, exit_reason)
+                # Update signal result in DB
+                if getattr(pos, "db_signal_id", None):
+                    result = "TP HIT" if exit_reason == "tp_hit" else "SL HIT"
+                    points = ltp - pos.entry_price if pos.direction == "BUY" else pos.entry_price - ltp
+                    self.db.update_signal_result(pos.db_signal_id, result, points, close_price=ltp)
                 if exit_reason in ("sl_hit", "trailing_sl"):
                     self.notifier.notify_stop_loss_hit({"index_name": pos.index_name, "pnl": getattr(pos, "pnl", 0)})
                 elif exit_reason == "tp_hit":
@@ -893,6 +1068,50 @@ class SignalManager:
                             new_sl = pos.current_ltp + atr * multiplier
                         self.executor.update_trailing_sl(trade_id, new_sl)
 
+        # Check SL/TP on all unresolved signals (even ones not executed as trades)
+        self._check_signal_results()
+
+    def _check_signal_results(self):
+        """Check SL/TP on today's unresolved signals using latest index prices.
+        This tracks whether signals would have hit TP or SL even if not executed."""
+        try:
+            unresolved = self.db.get_signals(
+                date_from=datetime.now().strftime("%Y-%m-%d"),
+                status="expired",  # not executed, not skipped — still open
+                limit=500,
+            )
+            for sig in unresolved:
+                if sig.get("result") or not sig.get("entry_price"):
+                    continue  # already resolved or no price data
+                index_name = sig["index_name"]
+                data = self.latest_data.get(index_name, {})
+                ltp = data.get("ltp") or data.get("close")
+                if not ltp:
+                    continue
+
+                entry = sig["entry_price"]
+                sl = sig["sl_price"]
+                tp = sig["tp_price"]
+                direction = sig["direction"]
+
+                result = None
+                if direction == "BUY":
+                    if ltp <= sl:
+                        result = "SL HIT"
+                    elif ltp >= tp:
+                        result = "TP HIT"
+                else:  # SELL
+                    if ltp >= sl:
+                        result = "SL HIT"
+                    elif ltp <= tp:
+                        result = "TP HIT"
+
+                if result:
+                    points = (ltp - entry) if direction == "BUY" else (entry - ltp)
+                    self.db.update_signal_result(sig["id"], result, points, close_price=ltp)
+        except Exception as e:
+            logger.debug(f"_check_signal_results error: {e}")
+
     async def _check_daily_loss_limit(self):
         """Auto-pause if daily loss limit exceeded."""
         max_loss = self.settings.get_setting("max_daily_loss", 10000)
@@ -909,26 +1128,83 @@ class SignalManager:
                 })
                 self.notifier.notify_daily_loss_limit(abs(self.positions.total_pnl_today))
 
+    async def _fetch_candles_with_cache(self, symbol: str, exchange: str, interval: str) -> list:
+        """Fetch candle data with local cache fallback and retry logic.
+
+        Fixes the critical issue where AngelOne API intermittently returns 0 candles,
+        causing the signal engine to never run.
+        """
+        # Try fresh API fetch first
+        candles = await self._fetch_candles(symbol, exchange, interval)
+
+        cache_key = f"{symbol}_{interval}"
+        MIN_CANDLES = 200  # EMA200 needs 200 bars; with 30 days of 1-min = ~11k bars
+
+        if candles and len(candles) >= MIN_CANDLES:
+            # Good fetch — update cache
+            self._candle_cache[cache_key] = candles
+            self._candle_cache_time[cache_key] = self._ist_now()
+            return candles
+
+        # API returned too few candles — retry once after a short delay
+        if not candles or len(candles) < MIN_CANDLES:
+            logger.info(f"Candle fetch for {symbol} returned {len(candles) if candles else 0}, retrying in 3s...")
+            await asyncio.sleep(3)
+            candles = await self._fetch_candles(symbol, exchange, interval)
+            if candles and len(candles) >= MIN_CANDLES:
+                self._candle_cache[cache_key] = candles
+                self._candle_cache_time[cache_key] = self._ist_now()
+                return candles
+
+        # Still failed — use cached data if fresh enough (within 15 minutes)
+        if cache_key in self._candle_cache:
+            cache_age = self._ist_now() - self._candle_cache_time[cache_key]
+            age_minutes = cache_age.total_seconds() / 60
+            if age_minutes <= 15:
+                cached = self._candle_cache[cache_key]
+                logger.info(
+                    f"Using cached candles for {symbol} ({len(cached)} candles, "
+                    f"{age_minutes:.0f}m old) — API returned {len(candles) if candles else 0}"
+                )
+                return cached
+            else:
+                logger.info(f"Cached candles for {symbol} too stale ({age_minutes:.0f}m old), discarding")
+
+        # If we got SOME candles (even < 50), return them rather than nothing
+        # The caller's threshold (50) will decide
+        return candles if candles else []
+
     async def _fetch_candles(self, symbol: str, exchange: str, interval: str) -> list:
         """Fetch historical candle data from AngelOne."""
         if not self.client or not self.client.is_connected:
             return []
 
-        # Calculate date range (500 candles) — use IST for Indian market
+        # Calculate date range — request extra days to compensate for weekends,
+        # holidays, and AngelOne API sometimes returning fewer candles than expected.
         # Market hours: 9:15–15:30 = 375 minutes/day
-        # Must go back enough calendar days to cover 500 candles including non-market hours/weekends
         to_date = self._ist_now()
         minute_map = {"ONE": 1, "THREE": 3, "FIVE": 5, "FIFTEEN": 15, "THIRTY": 30}
         if "MINUTE" in interval:
             word = interval.split("_")[0]
             minutes_per_candle = int(word) if word.isdigit() else minute_map.get(word, 5)
-            candles_per_day = 375 // minutes_per_candle  # market minutes per day
-            days_needed = max(3, (500 // candles_per_day) + 2)  # +2 for weekends/holidays
+            # Maximise history for EMA200 convergence (to match TradingView values).
+            # AngelOne API limits for minute data:
+            #   1–5 min  → max ~30 calendar days
+            #   15–30 min → max ~90 calendar days
+            #   60 min   → max ~180 calendar days
+            # EMA200 is fully converged after ~600 bars; with 30 days of 1-min data
+            # that's ~11 250 bars — far more than enough for TV parity.
+            if minutes_per_candle <= 5:
+                days_needed = 30
+            elif minutes_per_candle <= 30:
+                days_needed = 90
+            else:
+                days_needed = 180
             from_date = to_date - timedelta(days=days_needed)
         elif interval == "ONE_HOUR":
-            from_date = to_date - timedelta(days=90)
+            from_date = to_date - timedelta(days=365)
         else:
-            from_date = to_date - timedelta(days=500)
+            from_date = to_date - timedelta(days=730)
 
         # Get symbol token for candle data
         # Use NFO futures for index symbols (has real volume data)
@@ -939,9 +1215,10 @@ class SignalManager:
             return []
         exchange = use_exchange  # may have switched to NFO
 
-        logger.debug(
+        logger.info(
             f"Fetching candles: {symbol} token={symbol_token} "
-            f"interval={interval} from={from_date.strftime('%Y-%m-%d %H:%M')} "
+            f"exchange={exchange} interval={interval} "
+            f"from={from_date.strftime('%Y-%m-%d %H:%M')} "
             f"to={to_date.strftime('%Y-%m-%d %H:%M')}"
         )
 
@@ -1106,9 +1383,16 @@ class SignalManager:
             if data and "df" in data and len(data["df"]) > 0:
                 df = data["df"]
                 ticker["price"] = float(df["close"].iloc[-1])
-                ticker["open"] = float(df["open"].iloc[0])
-                if ticker["open"] > 0:
-                    ticker["change_pct"] = ((ticker["price"] - ticker["open"]) / ticker["open"]) * 100
+                # Use today's first candle open — not the first candle of the whole dataset
+                today = self._ist_now().date()
+                if "datetime" in df.columns:
+                    today_df = df[df["datetime"].dt.date == today]
+                    day_open = float(today_df["open"].iloc[0]) if len(today_df) > 0 else 0
+                else:
+                    day_open = 0
+                ticker["open"] = day_open
+                if day_open > 0:
+                    ticker["change_pct"] = ((ticker["price"] - day_open) / day_open) * 100
 
             if data and "indicators" in data:
                 ind = data["indicators"]

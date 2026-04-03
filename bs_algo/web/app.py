@@ -941,13 +941,13 @@ def create_app(state: AppState = None) -> FastAPI:
         try:
             ok = await state.signal_manager.confirm_signal(signal_id)
             if not ok:
-                raise HTTPException(status_code=404, detail="Signal not found (may have expired)")
-            return {"ok": True, "message": "Signal confirmed and sent for execution"}
+                return {"ok": False, "message": "Trade execution failed — check logs for details"}
+            return {"ok": True, "message": "Trade executed successfully"}
         except HTTPException:
             raise
         except Exception as e:
             logger.error(f"/api/signal/confirm error: {e}", exc_info=True)
-            raise HTTPException(status_code=500, detail=str(e))
+            return {"ok": False, "message": str(e)}
 
     @app.post("/api/signal/skip/{signal_id}")
     async def api_signal_skip(signal_id: str):

@@ -1134,7 +1134,11 @@ button { cursor: pointer; font-family: inherit; }
 
   window.confirmSignal = function (id) {
     apiPost("/api/signal/confirm/" + id).then(function(d) {
-      if (d && !d.ok) showToast(d.message || "Execution failed", "error");
+      if (d && d.ok) {
+        showToast(d.message || "Trade executed", "success");
+      } else {
+        showToast((d && d.message) || "Execution failed", "error");
+      }
     });
   };
   window.skipSignal    = function (id) { apiPost("/api/signal/skip/" + id); };
