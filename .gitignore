@@ -4,7 +4,7 @@ __pycache__/
 *.egg-info/
 dist/
 build/
-*.spec
+.pytest_cache/
 
 # Data
 data/
@@ -16,7 +16,10 @@ config/accounts.enc
 
 # PyInstaller
 *.manifest
-*.spec
+
+# Environment
+.env
+.env.*
 
 # OS
 Thumbs.db
@@ -27,3 +30,8 @@ Thumbs.db
 
 # Logs
 *.log
+
+# Demo/test artifacts
+demo_signals.csv
+demo_signals.py
+pine_scripts/
