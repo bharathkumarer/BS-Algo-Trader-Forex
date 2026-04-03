@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BS Algo Trader — Activation</title>
+<style>
+/* ───────────────────────── CSS Variables / Theming ───────────────────────── */
+:root {
+    --bg-primary: #F4F5FA;
+    --bg-secondary: #F4F5FA;
+    --bg-tertiary: #EEF0F6;
+    --bg-card: #FFFFFF;
+    --bg-hover: #EEF0F6;
+    --text-primary: #1A1D2E;
+    --text-secondary: #8B90A8;
+    --text-muted: #8B90A8;
+    --border-color: #D8DCE8;
+    --accent: #6B4FE0;
+    --accent-light: rgba(107,79,224,0.10);
+    --green: #00874E;
+    --green-bg: rgba(0,135,78,0.10);
+    --red: #C4305A;
+    --red-bg: rgba(196,48,90,0.10);
+    --shadow-sm: 0 1px 3px rgba(26,29,46,0.06);
+    --shadow-md: 0 4px 12px rgba(26,29,46,0.10);
+    --radius: 8px;
+    --radius-sm: 4px;
+}
+[data-theme="dark"] {
+    --bg-primary: #0A0E1A;
+    --bg-secondary: #0A0E1A;
+    --bg-tertiary: #181E35;
+    --bg-card: #12172B;
+    --bg-hover: #181E35;
+    --text-primary: #E4E7F1;
+    --text-secondary: #5A6080;
+    --text-muted: #5A6080;
+    --border-color: #232940;
+    --accent: #7C5CFC;
+    --accent-light: rgba(124,92,252,0.12);
+    --green: #00E89D;
+    --green-bg: rgba(0,232,157,0.12);
+    --red: #FF5C8A;
+    --red-bg: rgba(255,92,138,0.12);
+    --shadow-sm: 0 1px 3px rgba(0,0,0,0.3);
+    --shadow-md: 0 4px 12px rgba(0,0,0,0.4);
+}
+
+/* ───────────────────────── Reset / Base ───────────────────────── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { font-size: 14px; }
+body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    padding: 20px;
+}
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+button { cursor: pointer; font-family: inherit; }
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-thumb { background: var(--border-color); border-radius: 3px; }
+
+/* ───────────────────────── Card ───────────────────────── */
+.activation-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-md);
+    width: 100%;
+    max-width: 420px;
+    padding: 36px 32px 28px;
+}
+
+/* ───────────────────────── Header ───────────────────────── */
+.card-header {
+    text-align: center;
+    margin-bottom: 28px;
+}
+.card-header .logo {
+    font-size: 20px;
+    font-weight: 700;
+    color: var(--accent);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    margin-bottom: 4px;
+}
+.card-header .logo .dot {
+    width: 8px;
+    height: 8px;
+    background: var(--green);
+    border-radius: 50%;
+    display: inline-block;
+}
+.card-header .version {
+    font-size: 11px;
+    color: var(--text-muted);
+    margin-top: 2px;
+}
+
+/* ───────────────────────── Tabs ───────────────────────── */
+.tabs {
+    display: flex;
+    border-bottom: 1px solid var(--border-color);
+    margin-bottom: 24px;
+}
+.tab-btn {
+    flex: 1;
+    background: none;
+    border: none;
+    padding: 10px 0;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text-secondary);
+    border-bottom: 2px solid transparent;
+    transition: all 0.15s;
+}
+.tab-btn:hover {
+    color: var(--text-primary);
+}
+.tab-btn.active {
+    color: var(--accent);
+    border-bottom-color: var(--accent);
+    font-weight: 600;
+}
+
+/* ───────────────────────── Form ───────────────────────── */
+.tab-content { display: none; }
+.tab-content.active { display: block; }
+
+.form-group {
+    margin-bottom: 16px;
+}
+.form-group label {
+    display: block;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-secondary);
+    margin-bottom: 6px;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+}
+.form-group input {
+    width: 100%;
+    padding: 10px 12px;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-sm);
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+    font-size: 13px;
+    font-family: inherit;
+    transition: border-color 0.15s;
+}
+.form-group input:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px var(--accent-light);
+}
+.form-group input::placeholder {
+    color: var(--text-muted);
+}
+
+.btn-primary {
+    width: 100%;
+    padding: 11px 0;
+    background: var(--accent);
+    color: #fff;
+    border: none;
+    border-radius: var(--radius-sm);
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.3px;
+    transition: opacity 0.15s;
+    margin-top: 4px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+}
+.btn-primary:hover { opacity: 0.9; }
+.btn-primary:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.form-link {
+    display: block;
+    text-align: center;
+    margin-top: 12px;
+    font-size: 12px;
+    color: var(--accent);
+}
+
+/* ───────────────────────── Messages ───────────────────────── */
+.msg-area {
+    margin-top: 16px;
+    padding: 10px 12px;
+    border-radius: var(--radius-sm);
+    font-size: 12px;
+    font-weight: 500;
+    display: none;
+    text-align: center;
+}
+.msg-area.error {
+    display: block;
+    background: var(--red-bg);
+    color: var(--red);
+    border: 1px solid var(--red);
+}
+.msg-area.success {
+    display: block;
+    background: var(--green-bg);
+    color: var(--green);
+    border: 1px solid var(--green);
+}
+
+/* ───────────────────────── Spinner ───────────────────────── */
+.spinner {
+    display: none;
+    width: 16px;
+    height: 16px;
+    border: 2px solid rgba(255,255,255,0.3);
+    border-top-color: #fff;
+    border-radius: 50%;
+    animation: spin 0.6s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ───────────────────────── Footer ───────────────────────── */
+.card-footer {
+    text-align: center;
+    margin-top: 24px;
+    padding-top: 16px;
+    border-top: 1px solid var(--border-color);
+    font-size: 11px;
+    color: var(--text-muted);
+}
+.card-footer a { color: var(--accent); }
+
+/* ───────────────────────── Theme toggle ───────────────────────── */
+.theme-btn {
+    position: fixed;
+    top: 16px;
+    right: 16px;
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-sm);
+    padding: 6px 10px;
+    font-size: 12px;
+    color: var(--text-secondary);
+    cursor: pointer;
+    box-shadow: var(--shadow-sm);
+}
+.theme-btn:hover { color: var(--text-primary); }
+</style>
+</head>
+<body>
+
+<button class="theme-btn" onclick="toggleTheme()" id="themeBtn">Dark</button>
+
+<div class="activation-card">
+    <!-- Header -->
+    <div class="card-header">
+        <div class="logo"><span class="dot"></span> BS Algo Trader</div>
+        <div class="version">v1.0.0</div>
+    </div>
+
+    <!-- Tabs -->
+    <div class="tabs">
+        <button class="tab-btn active" data-tab="login">Login</button>
+        <button class="tab-btn" data-tab="register">Create Account</button>
+        <button class="tab-btn" data-tab="activate">Activate with Key</button>
+    </div>
+
+    <!-- Login Tab -->
+    <div class="tab-content active" id="tab-login">
+        <form onsubmit="return handleLogin(event)">
+            <div class="form-group">
+                <label>Email</label>
+                <input type="email" id="login-email" placeholder="you@example.com" required>
+            </div>
+            <div class="form-group">
+                <label>Password</label>
+                <input type="password" id="login-password" placeholder="Enter password" required>
+            </div>
+            <button type="submit" class="btn-primary" id="login-btn">
+                <span>Login</span>
+                <div class="spinner" id="login-spinner"></div>
+            </button>
+            <a href="#" class="form-link" onclick="showForgotPassword(event)">Forgot password?</a>
+        </form>
+    </div>
+
+    <!-- Register Tab -->
+    <div class="tab-content" id="tab-register">
+        <form onsubmit="return handleRegister(event)">
+            <div class="form-group">
+                <label>Name</label>
+                <input type="text" id="reg-name" placeholder="Your name" required>
+            </div>
+            <div class="form-group">
+                <label>Email</label>
+                <input type="email" id="reg-email" placeholder="you@example.com" required>
+            </div>
+            <div class="form-group">
+                <label>Password</label>
+                <input type="password" id="reg-password" placeholder="Min 6 characters" required minlength="6">
+            </div>
+            <div class="form-group">
+                <label>Confirm Password</label>
+                <input type="password" id="reg-confirm" placeholder="Repeat password" required minlength="6">
+            </div>
+            <button type="submit" class="btn-primary" id="reg-btn">
+                <span>Create Account</span>
+                <div class="spinner" id="reg-spinner"></div>
+            </button>
+        </form>
+    </div>
+
+    <!-- Activate Tab -->
+    <div class="tab-content" id="tab-activate">
+        <form onsubmit="return handleActivate(event)">
+            <div class="form-group">
+                <label>Email</label>
+                <input type="email" id="act-email" placeholder="you@example.com" required>
+            </div>
+            <div class="form-group">
+                <label>License Key</label>
+                <input type="text" id="act-key" placeholder="XXXX-XXXX-XXXX-XXXX" required>
+            </div>
+            <button type="submit" class="btn-primary" id="act-btn">
+                <span>Activate</span>
+                <div class="spinner" id="act-spinner"></div>
+            </button>
+        </form>
+    </div>
+
+    <!-- Message Area -->
+    <div class="msg-area" id="msgArea"></div>
+
+    <!-- Footer -->
+    <div class="card-footer">
+        Can't access your account? Email <a href="mailto:support@bsalgo.com">support@bsalgo.com</a>
+    </div>
+</div>
+
+<script>
+/* ───────────────────────── Theme ───────────────────────── */
+(function() {
+    var saved = localStorage.getItem('bs_theme');
+    if (saved === 'dark') {
+        document.documentElement.setAttribute('data-theme', 'dark');
+    }
+    updateThemeBtn();
+})();
+
+function toggleTheme() {
+    var isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+    if (isDark) {
+        document.documentElement.removeAttribute('data-theme');
+        localStorage.setItem('bs_theme', 'light');
+    } else {
+        document.documentElement.setAttribute('data-theme', 'dark');
+        localStorage.setItem('bs_theme', 'dark');
+    }
+    updateThemeBtn();
+}
+
+function updateThemeBtn() {
+    var isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+    var btn = document.getElementById('themeBtn');
+    if (btn) btn.textContent = isDark ? 'Light' : 'Dark';
+}
+
+/* ───────────────────────── Tabs ───────────────────────── */
+document.querySelectorAll('.tab-btn').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+        document.querySelectorAll('.tab-btn').forEach(function(b) { b.classList.remove('active'); });
+        document.querySelectorAll('.tab-content').forEach(function(c) { c.classList.remove('active'); });
+        btn.classList.add('active');
+        document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
+        clearMsg();
+    });
+});
+
+/* ───────────────────────── Helpers ───────────────────────── */
+function showMsg(text, type) {
+    var el = document.getElementById('msgArea');
+    el.textContent = text;
+    el.className = 'msg-area ' + type;
+}
+
+function clearMsg() {
+    var el = document.getElementById('msgArea');
+    el.className = 'msg-area';
+    el.textContent = '';
+}
+
+function setLoading(btnId, spinnerId, loading) {
+    var btn = document.getElementById(btnId);
+    var spinner = document.getElementById(spinnerId);
+    btn.disabled = loading;
+    spinner.style.display = loading ? 'inline-block' : 'none';
+}
+
+async function apiPost(url, body) {
+    var resp = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+    });
+    return await resp.json();
+}
+
+/* ───────────────────────── Login ───────────────────────── */
+async function handleLogin(e) {
+    e.preventDefault();
+    clearMsg();
+    var email = document.getElementById('login-email').value.trim();
+    var password = document.getElementById('login-password').value;
+
+    if (!email || !password) { showMsg('Please fill in all fields.', 'error'); return false; }
+
+    setLoading('login-btn', 'login-spinner', true);
+    try {
+        var data = await apiPost('/api/auth/login', { email: email, password: password });
+        if (data.ok) {
+            showMsg('Login successful! Redirecting...', 'success');
+            setTimeout(function() { window.location.href = '/'; }, 800);
+        } else {
+            showMsg(data.message || 'Login failed.', 'error');
+        }
+    } catch (err) {
+        showMsg('Network error. Please try again.', 'error');
+    }
+    setLoading('login-btn', 'login-spinner', false);
+    return false;
+}
+
+/* ───────────────────────── Register ───────────────────────── */
+async function handleRegister(e) {
+    e.preventDefault();
+    clearMsg();
+    var name = document.getElementById('reg-name').value.trim();
+    var email = document.getElementById('reg-email').value.trim();
+    var password = document.getElementById('reg-password').value;
+    var confirm = document.getElementById('reg-confirm').value;
+
+    if (!name || !email || !password || !confirm) { showMsg('Please fill in all fields.', 'error'); return false; }
+    if (password.length < 6) { showMsg('Password must be at least 6 characters.', 'error'); return false; }
+    if (password !== confirm) { showMsg('Passwords do not match.', 'error'); return false; }
+
+    setLoading('reg-btn', 'reg-spinner', true);
+    try {
+        var data = await apiPost('/api/auth/register', { name: name, email: email, password: password });
+        if (data.ok) {
+            showMsg('Account created! Redirecting...', 'success');
+            setTimeout(function() { window.location.href = '/'; }, 800);
+        } else {
+            showMsg(data.message || 'Registration failed.', 'error');
+        }
+    } catch (err) {
+        showMsg('Network error. Please try again.', 'error');
+    }
+    setLoading('reg-btn', 'reg-spinner', false);
+    return false;
+}
+
+/* ───────────────────────── Activate ───────────────────────── */
+async function handleActivate(e) {
+    e.preventDefault();
+    clearMsg();
+    var email = document.getElementById('act-email').value.trim();
+    var key = document.getElementById('act-key').value.trim();
+
+    if (!email || !key) { showMsg('Please fill in all fields.', 'error'); return false; }
+
+    setLoading('act-btn', 'act-spinner', true);
+    try {
+        var data = await apiPost('/api/auth/activate', { email: email, license_key: key });
+        if (data.ok) {
+            showMsg('Activated! Redirecting...', 'success');
+            setTimeout(function() { window.location.href = '/'; }, 800);
+        } else {
+            showMsg(data.message || 'Activation failed.', 'error');
+        }
+    } catch (err) {
+        showMsg('Network error. Please try again.', 'error');
+    }
+    setLoading('act-btn', 'act-spinner', false);
+    return false;
+}
+
+/* ───────────────────────── Forgot Password ───────────────────────── */
+function showForgotPassword(e) {
+    e.preventDefault();
+    showMsg('Please email support@bsalgo.com to reset your password.', 'error');
+}
+</script>
+</body>
+</html>
