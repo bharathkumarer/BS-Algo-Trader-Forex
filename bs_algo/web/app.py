@@ -104,6 +104,10 @@ class AppState:
         # Trading mode
         self.is_paper = True
 
+        # Licensing
+        self.license_client = None
+        self.license_refresh_token = None
+
     # -- helpers --
 
     @property
@@ -379,6 +383,108 @@ def create_app(state: AppState = None) -> FastAPI:
             ws_manager.disconnect(ws)
         except Exception:
             ws_manager.disconnect(ws)
+
+    # ===================================================================
+    # Auth / Activation routes
+    # ===================================================================
+
+    @app.get("/activation", response_class=HTMLResponse)
+    async def activation_page(request: Request):
+        return templates.TemplateResponse(request=request, name="activation.html")
+
+    @app.post("/api/auth/register")
+    async def api_auth_register(request: Request):
+        """Register a new user account."""
+        from bs_algo.licensing.license_client import LicenseClient
+        from bs_algo.licensing.device_fingerprint import get_fingerprint, get_device_name
+        from bs_algo.licensing.license_gate import license_gate
+        from bs_algo.licensing import license_cache
+        try:
+            body = await request.json()
+            client = LicenseClient()
+            result = client.register(body["name"], body["email"], body["password"])
+            if not result["ok"]:
+                return {"ok": False, "message": result["message"]}
+
+            # Register device
+            fp = get_fingerprint()
+            dev_result = client.register_device(fp, get_device_name())
+
+            # Get profile and update gate
+            profile = client.get_user_profile()
+            if profile:
+                license_gate.update(profile)
+                license_cache.save_cache(profile)
+
+            # Store credentials in app state
+            state.license_client = client
+            state.license_refresh_token = client.refresh_token
+
+            return {"ok": True, "message": "Account created!", "plan": license_gate.get_plan_display()}
+        except Exception as e:
+            logger.error(f"Register error: {e}", exc_info=True)
+            return {"ok": False, "message": str(e)}
+
+    @app.post("/api/auth/login")
+    async def api_auth_login(request: Request):
+        """Login with email and password."""
+        from bs_algo.licensing.license_client import LicenseClient
+        from bs_algo.licensing.device_fingerprint import get_fingerprint, get_device_name
+        from bs_algo.licensing.license_gate import license_gate
+        from bs_algo.licensing import license_cache
+        try:
+            body = await request.json()
+            client = LicenseClient()
+            result = client.login(body["email"], body["password"])
+            if not result["ok"]:
+                return {"ok": False, "message": result["message"]}
+
+            # Register device
+            fp = get_fingerprint()
+            dev_result = client.register_device(fp, get_device_name())
+            if not dev_result["ok"]:
+                return {"ok": False, "message": dev_result["message"]}
+
+            # Get profile and update gate
+            profile = client.get_user_profile()
+            if profile:
+                license_gate.update(profile)
+                license_cache.save_cache(profile)
+                client.update_last_login()
+
+            # Store credentials in app state
+            state.license_client = client
+            state.license_refresh_token = client.refresh_token
+
+            return {"ok": True, "message": "Login successful!", "plan": license_gate.get_plan_display()}
+        except Exception as e:
+            logger.error(f"Login error: {e}", exc_info=True)
+            return {"ok": False, "message": str(e)}
+
+    @app.post("/api/auth/logout")
+    async def api_auth_logout():
+        """Logout -- clear local credentials."""
+        from bs_algo.licensing.license_gate import license_gate
+        from bs_algo.licensing import license_cache
+        license_gate.reset()
+        license_cache.clear_cache()
+        state.license_client = None
+        state.license_refresh_token = None
+        return {"ok": True}
+
+    @app.get("/api/auth/status")
+    async def api_auth_status():
+        """Return current license status."""
+        from bs_algo.licensing.license_gate import license_gate
+        return {
+            "logged_in": license_gate.logged_in,
+            "plan": license_gate.get_plan_display(),
+            "email": license_gate.email,
+            "role": license_gate.role,
+            "read_only": license_gate.is_read_only(),
+            "live_trading": license_gate.is_live_trading_allowed(),
+            "indices": license_gate.get_allowed_indices(),
+        }
 
     # ===================================================================
     # Page routes (HTML)
