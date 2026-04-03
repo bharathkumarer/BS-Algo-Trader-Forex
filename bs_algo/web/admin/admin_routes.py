@@ -13,6 +13,7 @@ from fastapi.templating import Jinja2Templates
 
 from bs_algo.licensing.firebase_config import (
     AUTH_SIGN_UP_URL,
+    FIREBASE_API_KEY,
     FIRESTORE_BASE_URL,
 )
 from bs_algo.licensing.license_gate import license_gate
@@ -281,9 +282,20 @@ def create_admin_router(state, templates: Jinja2Templates) -> APIRouter:
         except requests.RequestException as exc:
             return {"ok": False, "message": f"Network error: {exc}"}
 
-        # Create Firestore profile
+        # Create Firestore profile using the NEW user's own token so that
+        # Firestore rules (which allow create when auth.uid == uid) are
+        # satisfied even before admin-write rules are deployed.
         now = datetime.now(timezone.utc).isoformat()
-        headers = _auth_headers(state)
+        new_user_token = data.get("idToken")
+        if new_user_token:
+            profile_headers = {
+                "Authorization": f"Bearer {new_user_token}",
+                "Content-Type": "application/json",
+            }
+        else:
+            # Fallback to admin token (works once admin-write rules are deployed)
+            profile_headers = _auth_headers(state)
+
         profile_body = {
             "fields": {
                 "name": _firestore_string(name),
@@ -305,7 +317,7 @@ def create_admin_router(state, templates: Jinja2Templates) -> APIRouter:
 
         url = f"{FIRESTORE_BASE_URL}/users?documentId={new_uid}"
         try:
-            resp = requests.post(url, headers=headers, json=profile_body, timeout=15)
+            resp = requests.post(url, headers=profile_headers, json=profile_body, timeout=15)
             if resp.status_code >= 400:
                 logger.error("create user profile failed: %s", resp.text)
                 return {"ok": False, "message": "Auth account created but profile creation failed."}
@@ -331,6 +343,18 @@ def create_admin_router(state, templates: Jinja2Templates) -> APIRouter:
             exp_dt = datetime.now(timezone.utc) + timedelta(days=30)
             expiry = _firestore_timestamp(exp_dt.isoformat())
 
+        # Fetch user email for the invoice (before updating)
+        user_email = ""
+        try:
+            user_resp = requests.get(
+                f"{FIRESTORE_BASE_URL}/users/{uid}", headers=headers, timeout=15
+            )
+            if user_resp.status_code < 400:
+                user_doc = _parse_firestore_doc(user_resp.json())
+                user_email = user_doc.get("email", "")
+        except requests.RequestException:
+            pass
+
         # Update user document
         url = (
             f"{FIRESTORE_BASE_URL}/users/{uid}"
@@ -347,19 +371,23 @@ def create_admin_router(state, templates: Jinja2Templates) -> APIRouter:
                 "plan_expiry": expiry,
             }
         }
+        user_updated = False
         try:
             resp = requests.patch(url, headers=headers, json=patch_body, timeout=15)
-            if resp.status_code >= 400:
-                return {"ok": False, "message": f"Failed to update plan: {resp.text}"}
+            if resp.status_code < 400:
+                user_updated = True
+            else:
+                logger.error("assign-plan user update failed: %s", resp.text)
         except requests.RequestException as exc:
-            return {"ok": False, "message": f"Network error: {exc}"}
+            logger.error("assign-plan user update error: %s", exc)
 
-        # Create invoice
+        # Create invoice (admin can always write to invoices collection)
         inv_id = f"BSA-INV-{uuid.uuid4().hex[:6].upper()}"
         inv_body = {
             "fields": {
                 "invoice_id": _firestore_string(inv_id),
                 "uid": _firestore_string(uid),
+                "user_email": _firestore_string(user_email),
                 "plan": _firestore_string(plan),
                 "amount": _firestore_int(int(price)),
                 "payment_id": _firestore_string(payment_id),
@@ -372,7 +400,14 @@ def create_admin_router(state, templates: Jinja2Templates) -> APIRouter:
         except requests.RequestException:
             logger.exception("invoice creation failed")
 
-        return {"ok": True, "message": f"Plan '{plan}' assigned. Invoice {inv_id} created."}
+        if user_updated:
+            return {"ok": True, "message": f"Plan '{plan}' assigned. Invoice {inv_id} created."}
+        else:
+            return {
+                "ok": True,
+                "message": f"Invoice {inv_id} created but user profile update failed "
+                           f"(deploy updated Firestore rules to enable admin writes to user docs).",
+            }
 
     @router.post("/admin/api/users/{uid}/revoke")
     async def api_revoke_plan(uid: str):
@@ -390,6 +425,8 @@ def create_admin_router(state, templates: Jinja2Templates) -> APIRouter:
         }
         try:
             resp = requests.patch(url, headers=headers, json=patch_body, timeout=15)
+            if resp.status_code == 403:
+                return {"ok": False, "message": "Permission denied. Deploy updated Firestore rules to allow admin writes to user docs."}
             if resp.status_code >= 400:
                 return {"ok": False, "message": f"Failed: {resp.text}"}
         except requests.RequestException as exc:
@@ -400,8 +437,38 @@ def create_admin_router(state, templates: Jinja2Templates) -> APIRouter:
     @router.post("/admin/api/users/{uid}/reset-password")
     async def api_reset_password(uid: str):
         _require_admin()
-        # For now, return success. A real implementation would send a password reset email.
-        return {"ok": True, "message": "Password reset initiated."}
+        headers = _auth_headers(state)
+
+        # Look up the user's email from Firestore
+        try:
+            resp = requests.get(
+                f"{FIRESTORE_BASE_URL}/users/{uid}", headers=headers, timeout=15
+            )
+            if resp.status_code >= 400:
+                return {"ok": False, "message": "Could not find user."}
+            user_doc = _parse_firestore_doc(resp.json())
+            email = user_doc.get("email", "")
+            if not email:
+                return {"ok": False, "message": "User has no email on file."}
+        except requests.RequestException as exc:
+            return {"ok": False, "message": f"Network error: {exc}"}
+
+        # Send password reset email via Firebase Auth REST API
+        reset_url = f"https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key={FIREBASE_API_KEY}"
+        try:
+            resp = requests.post(
+                reset_url,
+                json={"requestType": "PASSWORD_RESET", "email": email},
+                timeout=15,
+            )
+            data = resp.json()
+            if "error" in data:
+                code = data["error"].get("message", "UNKNOWN_ERROR")
+                return {"ok": False, "message": f"Firebase error: {code}"}
+        except requests.RequestException as exc:
+            return {"ok": False, "message": f"Network error: {exc}"}
+
+        return {"ok": True, "message": f"Password reset email sent to {email}."}
 
     @router.post("/admin/api/users/{uid}/reset-devices")
     async def api_reset_devices(uid: str):
@@ -440,6 +507,8 @@ def create_admin_router(state, templates: Jinja2Templates) -> APIRouter:
         }
         try:
             resp = requests.patch(url, headers=headers, json=patch_body, timeout=15)
+            if resp.status_code == 403:
+                return {"ok": False, "message": "Permission denied. Deploy updated Firestore rules to allow admin writes to user docs."}
             if resp.status_code >= 400:
                 return {"ok": False, "message": f"Failed: {resp.text}"}
         except requests.RequestException as exc:
@@ -535,6 +604,16 @@ def create_admin_router(state, templates: Jinja2Templates) -> APIRouter:
         _require_admin()
         headers = _auth_headers(state)
         invoices = _list_all_invoices(headers)
+
+        # Enrich invoices with user name/email for display
+        users = _list_all_users(headers)
+        user_map = {u.get("uid", ""): u for u in users}
+        for inv in invoices:
+            uid = inv.get("uid", "")
+            user = user_map.get(uid, {})
+            inv["user_name"] = user.get("name", "")
+            inv["user_email"] = user.get("email", uid)
+
         return {"invoices": invoices}
 
     # ===================================================================
@@ -647,17 +726,23 @@ def create_admin_router(state, templates: Jinja2Templates) -> APIRouter:
         try:
             resp = requests.get(url, headers=headers, timeout=15)
             if resp.status_code >= 400:
-                return {"version": "1.0.0"}
+                return {"version": "1.0.0", "download_url": ""}
             doc = _parse_firestore_doc(resp.json())
-            return {"version": doc.get("version", "1.0.0")}
+            # Support both field names: current_version (original) and version
+            version = doc.get("current_version") or doc.get("version", "1.0.0")
+            return {
+                "version": version,
+                "download_url": doc.get("download_url", ""),
+            }
         except requests.RequestException:
-            return {"version": "1.0.0"}
+            return {"version": "1.0.0", "download_url": ""}
 
     @router.post("/admin/api/release")
     async def api_update_release(request: Request):
         _require_admin()
         body = await request.json()
         version = body.get("version", "").strip()
+        download_url = body.get("download_url", "").strip()
 
         if not version:
             return {"ok": False, "message": "Version is required."}
@@ -666,7 +751,8 @@ def create_admin_router(state, templates: Jinja2Templates) -> APIRouter:
         url = f"{FIRESTORE_BASE_URL}/app_config/release"
         doc_body = {
             "fields": {
-                "version": _firestore_string(version),
+                "current_version": _firestore_string(version),
+                "download_url": _firestore_string(download_url),
                 "updated_at": _firestore_timestamp(
                     datetime.now(timezone.utc).isoformat()
                 ),

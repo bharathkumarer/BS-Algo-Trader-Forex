@@ -385,10 +385,15 @@ select:focus, input:focus { border-color: var(--accent); }
         <div class="card release-section">
             <h3 style="font-size:15px; margin-bottom:8px;">Current .exe Version</h3>
             <p style="font-size:12px; color:var(--text-secondary); margin-bottom:12px;">Update the version that users see and download.</p>
-            <div class="release-input">
+            <div class="modal-field" style="margin-bottom:10px;">
+                <label>Version</label>
                 <input type="text" id="releaseVersion" placeholder="e.g. 1.2.0">
-                <button class="btn btn-primary" onclick="saveRelease()">Save</button>
             </div>
+            <div class="modal-field" style="margin-bottom:10px;">
+                <label>Download URL</label>
+                <input type="text" id="releaseDownloadUrl" placeholder="https://...">
+            </div>
+            <button class="btn btn-primary" onclick="saveRelease()">Save</button>
             <p id="releaseMsg" style="margin-top:10px; font-size:12px; color:var(--green); display:none;"></p>
         </div>
     </div>
@@ -736,9 +741,10 @@ select:focus, input:focus { border-color: var(--accent); }
                 return;
             }
             var html = invoices.map(function(inv) {
+                var userDisplay = inv.user_name ? esc(inv.user_name) + '<br><span class="text-muted">' + esc(inv.user_email) + '</span>' : esc(inv.user_email || inv.uid || '-');
                 return '<tr>'
                     + '<td>' + esc(inv.invoice_id) + '</td>'
-                    + '<td>' + esc(inv.uid || '-') + '</td>'
+                    + '<td>' + userDisplay + '</td>'
                     + '<td>' + esc((inv.plan||'').toUpperCase()) + '</td>'
                     + '<td>' + formatRs(inv.amount) + '</td>'
                     + '<td>' + esc(inv.payment_id || '-') + '</td>'
@@ -801,16 +807,18 @@ select:focus, input:focus { border-color: var(--accent); }
     function loadRelease() {
         fetch('/admin/api/release').then(function(r) { return r.json(); }).then(function(data) {
             document.getElementById('releaseVersion').value = data.version || '1.0.0';
+            document.getElementById('releaseDownloadUrl').value = data.download_url || '';
         }).catch(function() {});
     }
 
     window.saveRelease = function() {
         var version = document.getElementById('releaseVersion').value.trim();
+        var downloadUrl = document.getElementById('releaseDownloadUrl').value.trim();
         if (!version) return;
         fetch('/admin/api/release', {
             method: 'POST',
             headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({version: version})
+            body: JSON.stringify({version: version, download_url: downloadUrl})
         }).then(function(r) { return r.json(); }).then(function(data) {
             var msg = document.getElementById('releaseMsg');
             msg.textContent = data.message;

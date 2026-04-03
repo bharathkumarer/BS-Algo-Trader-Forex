@@ -6,7 +6,7 @@ service cloud.firestore {
     // Helper: check if the authenticated user has role "admin"
     function isAdmin() {
       return request.auth != null
-        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == "admin";
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in ["admin", "super_admin"];
     }
 
     // ---------------------------------------------------------------
@@ -14,8 +14,8 @@ service cloud.firestore {
     // ---------------------------------------------------------------
     match /users/{uid} {
       allow read:   if request.auth != null && (request.auth.uid == uid || isAdmin());
-      allow create: if request.auth != null && request.auth.uid == uid;
-      allow update: if request.auth != null && request.auth.uid == uid;
+      allow create: if request.auth != null && (request.auth.uid == uid || isAdmin());
+      allow update: if request.auth != null && (request.auth.uid == uid || isAdmin());
     }
 
     // ---------------------------------------------------------------
