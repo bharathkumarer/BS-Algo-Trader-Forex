@@ -198,6 +198,9 @@ select:focus, input:focus { border-color: var(--accent); }
 <!-- ═══════════════════════════ Sidebar ═══════════════════════════ -->
 <aside class="sidebar">
     <div class="sidebar-logo"><span class="dot"></span> BS Algo Trader</div>
+    <div id="planBadge" style="padding:4px 16px;display:none;">
+        <span id="planBadgeText" style="display:inline-block;padding:3px 10px;border-radius:10px;font-size:11px;font-weight:600;background:var(--accent-light);color:var(--accent);"></span>
+    </div>
     <div class="sidebar-nav">
         <a href="/" class="nav-item"><span class="icon">&#9707;</span> Dashboard</a>
         <a href="/orders" class="nav-item"><span class="icon">&#9783;</span> Order History</a>
@@ -212,8 +215,11 @@ select:focus, input:focus { border-color: var(--accent); }
     </div>
     <div class="sidebar-footer">
         <div class="theme-toggle" onclick="toggleTheme()">
-            <span>Dark Mode</span>
+            <span id="themeLabel">Light Mode</span>
             <div class="theme-toggle-switch"></div>
+        </div>
+        <div style="padding:6px 0;">
+            <a href="#" onclick="logout()" style="font-size:12px;color:var(--text-muted);text-decoration:none;">Logout</a>
         </div>
     </div>
 </aside>
@@ -804,6 +810,24 @@ select:focus, input:focus { border-color: var(--accent); }
             msg.style.display = 'block';
             setTimeout(function() { msg.style.display = 'none'; }, 3000);
         }).catch(function() { alert('Network error.'); });
+    };
+
+    // ───────────────────── Plan badge & Logout ─────────────────────
+    fetch('/api/auth/status').then(function(r){return r.json();}).then(function(d){
+        if(d.logged_in && d.plan){
+            var badge = document.getElementById('planBadge');
+            var text = document.getElementById('planBadgeText');
+            if(badge && text){
+                text.textContent = d.plan;
+                badge.style.display = 'block';
+            }
+        }
+    }).catch(function(){});
+
+    window.logout = function() {
+        fetch('/api/auth/logout', {method:'POST'}).then(function(){
+            window.location.href = '/activation';
+        });
     };
 
     // ───────────────────── Init ─────────────────────
