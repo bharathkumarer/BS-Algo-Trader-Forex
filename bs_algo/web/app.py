@@ -547,6 +547,10 @@ def create_app(state: AppState = None) -> FastAPI:
     async def page_notifications(request: Request):
         return StarletteRedirect("/settings?tab=notifications")
 
+    @app.get("/pricing", response_class=HTMLResponse)
+    async def pricing_page(request: Request):
+        return templates.TemplateResponse(request=request, name="pricing.html")
+
     # ===================================================================
     # API — Status
     # ===================================================================
