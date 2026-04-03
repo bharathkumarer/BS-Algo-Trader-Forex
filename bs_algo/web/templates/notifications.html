@@ -369,9 +369,13 @@
         <div class="sidebar-logo">
             <span class="dot"></span> BS Algo Trader
         </div>
+        <div id="planBadge" style="padding:4px 16px;display:none;">
+            <span id="planBadgeText" style="display:inline-block;padding:3px 10px;border-radius:10px;font-size:11px;font-weight:600;background:var(--accent-light);color:var(--accent);"></span>
+        </div>
         <div class="sidebar-nav">
             <a href="/" class="nav-item"><span class="icon">&#9707;</span> Dashboard</a>
             <a href="/orders" class="nav-item"><span class="icon">&#9783;</span> Order History</a>
+            <a href="/signal-history" class="nav-item"><span class="icon">&#9873;</span> Signal History</a>
             <a href="/execution" class="nav-item"><span class="icon">&#9889;</span> Execution</a>
             <a href="/settings" class="nav-item"><span class="icon">&#9881;</span> Indicator Settings</a>
             <a href="/notifications" class="nav-item active"><span class="icon">&#128276;</span> Notifications</a>
@@ -387,6 +391,9 @@
             <div class="theme-toggle" onclick="toggleTheme()">
                 <span id="themeLabel">Light Mode</span>
                 <div class="theme-toggle-switch"></div>
+            </div>
+            <div style="padding:6px 0;">
+                <a href="#" onclick="logout()" style="font-size:12px;color:var(--text-muted);text-decoration:none;">Logout</a>
             </div>
         </div>
     </nav>
@@ -748,6 +755,24 @@
         fetchSummaries();
         fetchHolidays();
         connectWS();
+
+        /* Plan badge & Logout */
+        fetch('/api/auth/status').then(function(r){return r.json();}).then(function(d){
+            if(d.logged_in && d.plan){
+                var badge = document.getElementById('planBadge');
+                var text = document.getElementById('planBadgeText');
+                if(badge && text){
+                    text.textContent = d.plan;
+                    badge.style.display = 'block';
+                }
+            }
+        }).catch(function(){});
+
+        window.logout = function() {
+            fetch('/api/auth/logout', {method:'POST'}).then(function(){
+                window.location.href = '/activation';
+            });
+        };
     </script>
 </body>
 </html>

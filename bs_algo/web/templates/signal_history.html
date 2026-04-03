@@ -1,0 +1,578 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Signal History - BS Algo Trader</title>
+    <style>
+        :root {
+            --bg-primary: #F4F5FA;
+            --bg-secondary: #F4F5FA;
+            --bg-tertiary: #EEF0F6;
+            --bg-sidebar: #FFFFFF;
+            --bg-card: #FFFFFF;
+            --bg-hover: #EEF0F6;
+            --bg-active: rgba(0,120,180,0.10);
+            --text-primary: #1A1D2E;
+            --text-secondary: #8B90A8;
+            --text-muted: #8B90A8;
+            --border-color: #D8DCE8;
+            --accent: #6B4FE0;
+            --accent-light: rgba(107,79,224,0.10);
+            --green: #00874E;
+            --green-bg: rgba(0,135,78,0.10);
+            --red: #C4305A;
+            --red-bg: rgba(196,48,90,0.10);
+            --yellow: #9A6800;
+            --yellow-bg: rgba(154,104,0,0.10);
+            --cyan: #0078B4;
+            --shadow-sm: 0 1px 3px rgba(26,29,46,0.06);
+            --shadow-md: 0 4px 12px rgba(26,29,46,0.10);
+            --radius: 8px;
+            --radius-sm: 4px;
+            --sidebar-width: 220px;
+        }
+
+        [data-theme="dark"] {
+            --bg-primary: #0A0E1A;
+            --bg-secondary: #0A0E1A;
+            --bg-tertiary: #181E35;
+            --bg-sidebar: #12172B;
+            --bg-card: #12172B;
+            --bg-hover: #181E35;
+            --bg-active: rgba(0,212,255,0.12);
+            --text-primary: #E4E7F1;
+            --text-secondary: #5A6080;
+            --text-muted: #5A6080;
+            --border-color: #232940;
+            --accent: #7C5CFC;
+            --accent-light: rgba(124,92,252,0.12);
+            --green: #00E89D;
+            --green-bg: rgba(0,232,157,0.12);
+            --red: #FF5C8A;
+            --red-bg: rgba(255,92,138,0.12);
+            --yellow: #FFAA2E;
+            --yellow-bg: rgba(255,170,46,0.12);
+            --cyan: #00D4FF;
+            --shadow-sm: 0 1px 3px rgba(0,0,0,0.3);
+            --shadow-md: 0 4px 12px rgba(0,0,0,0.4);
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: var(--bg-secondary);
+            color: var(--text-primary);
+            display: flex;
+            min-height: 100vh;
+        }
+
+        /* Sidebar */
+        .sidebar { width: var(--sidebar-width); background: var(--bg-sidebar); border-right: 1px solid var(--border-color); display: flex; flex-direction: column; position: fixed; top: 0; left: 0; bottom: 0; z-index: 100; }
+        .sidebar-logo { padding: 20px 16px; font-weight: 700; font-size: 16px; color: var(--accent); border-bottom: 1px solid var(--border-color); display: flex; align-items: center; gap: 8px; }
+        .sidebar-logo .dot { width: 8px; height: 8px; background: var(--green); border-radius: 50%; display: inline-block; }
+        .sidebar-nav { flex: 1; padding: 8px 0; }
+        .nav-item { display: flex; align-items: center; gap: 10px; padding: 10px 16px; color: var(--text-secondary); text-decoration: none; font-size: 13px; border-left: 3px solid transparent; transition: all 0.15s; }
+        .nav-item:hover { background: var(--bg-hover); color: var(--text-primary); }
+        .nav-item.active { background: var(--bg-active); color: var(--accent); border-left-color: var(--accent); font-weight: 600; }
+        .nav-item .icon { width: 18px; text-align: center; font-size: 14px; }
+        .sidebar-footer { padding: 12px 16px; border-top: 1px solid var(--border-color); }
+        .sidebar-status { font-size: 11px; color: var(--text-muted); display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+        .status-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--text-muted); }
+        .status-dot.connected { background: var(--green); }
+        .status-dot.disconnected { background: var(--red); }
+        .theme-toggle { display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: var(--text-muted); cursor: pointer; padding: 6px 0; }
+        .theme-toggle-switch { width: 36px; height: 20px; background: var(--border-color); border-radius: 10px; position: relative; transition: background 0.2s; }
+        .theme-toggle-switch::after { content: ''; width: 16px; height: 16px; background: white; border-radius: 50%; position: absolute; top: 2px; left: 2px; transition: transform 0.2s; }
+        [data-theme="dark"] .theme-toggle-switch { background: var(--accent); }
+        [data-theme="dark"] .theme-toggle-switch::after { transform: translateX(16px); }
+
+        /* Main content */
+        .main { margin-left: var(--sidebar-width); flex: 1; padding: 24px; min-height: 100vh; }
+        .page-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+        .page-header h1 { font-size: 22px; font-weight: 700; color: var(--text-primary); }
+        .page-header-actions { display: flex; gap: 8px; }
+
+        /* Buttons */
+        .btn { padding: 8px 16px; border: 1px solid var(--border-color); border-radius: var(--radius-sm); background: var(--bg-card); color: var(--text-primary); font-size: 13px; cursor: pointer; transition: all 0.15s; display: inline-flex; align-items: center; gap: 6px; }
+        .btn:hover { background: var(--bg-hover); }
+        .btn-primary { background: var(--accent); color: white; border-color: var(--accent); }
+        .btn-primary:hover { opacity: 0.9; }
+
+        /* Filters */
+        .filters-row { display: flex; flex-wrap: wrap; gap: 10px; padding: 16px; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius); margin-bottom: 16px; box-shadow: var(--shadow-sm); align-items: flex-end; }
+        .filter-group { display: flex; flex-direction: column; gap: 4px; }
+        .filter-group label { font-size: 11px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; }
+        .filter-group input, .filter-group select { padding: 6px 10px; border: 1px solid var(--border-color); border-radius: var(--radius-sm); background: var(--bg-primary); color: var(--text-primary); font-size: 13px; outline: none; }
+        .filter-group input:focus, .filter-group select:focus { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-light); }
+
+        /* Table */
+        .table-container { background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius); box-shadow: var(--shadow-sm); overflow: hidden; }
+        table { width: 100%; border-collapse: collapse; font-size: 13px; }
+        thead { background: var(--bg-tertiary); }
+        th { padding: 10px 12px; text-align: left; font-weight: 600; color: var(--text-secondary); font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; border-bottom: 1px solid var(--border-color); }
+        td { padding: 10px 12px; border-bottom: 1px solid var(--border-color); color: var(--text-primary); }
+        tbody tr:hover { background: var(--bg-hover); }
+        tbody tr:last-child td { border-bottom: none; }
+
+        .badge { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 11px; font-weight: 600; }
+        .badge-buy { background: var(--green-bg); color: var(--green); }
+        .badge-sell { background: var(--red-bg); color: var(--red); }
+        .badge-executed { background: var(--green-bg); color: var(--green); }
+        .badge-skipped { background: var(--yellow-bg); color: var(--yellow); }
+        .badge-expired { background: var(--red-bg); color: var(--red); }
+        .badge-ict { background: var(--accent-light); color: var(--accent); }
+        .badge-utbot { background: var(--yellow-bg); color: var(--yellow); }
+
+        /* Confluence bar */
+        .confluence-bar { width: 80px; height: 6px; background: var(--bg-tertiary); border-radius: 3px; overflow: hidden; display: inline-block; vertical-align: middle; margin-right: 6px; }
+        .confluence-bar .fill { height: 100%; border-radius: 3px; }
+
+        /* Pagination */
+        .pagination { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; border-top: 1px solid var(--border-color); font-size: 13px; color: var(--text-secondary); }
+        .pagination-controls { display: flex; gap: 4px; }
+        .page-btn { width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; border: 1px solid var(--border-color); border-radius: var(--radius-sm); background: var(--bg-card); color: var(--text-secondary); cursor: pointer; font-size: 12px; transition: all 0.15s; }
+        .page-btn:hover { background: var(--bg-hover); }
+        .page-btn.active { background: var(--accent); color: white; border-color: var(--accent); }
+        .page-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+        .empty-state { padding: 48px; text-align: center; color: var(--text-muted); }
+        .empty-state .icon { font-size: 36px; margin-bottom: 12px; }
+        .empty-state p { font-size: 14px; }
+
+        /* Stats row */
+        .stats-row { display: flex; gap: 12px; margin-bottom: 16px; }
+        .stat-card { flex: 1; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius); padding: 14px 16px; box-shadow: var(--shadow-sm); }
+        .stat-card .stat-label { font-size: 11px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px; }
+        .stat-card .stat-value { font-size: 20px; font-weight: 700; color: var(--text-primary); }
+        .stat-card .stat-value.green { color: var(--green); }
+    </style>
+</head>
+<body>
+    <!-- Sidebar -->
+    <nav class="sidebar">
+        <div class="sidebar-logo">
+            <span class="dot"></span> BS Algo Trader
+        </div>
+        <div id="planBadge" style="padding:4px 16px;display:none;">
+            <span id="planBadgeText" style="display:inline-block;padding:3px 10px;border-radius:10px;font-size:11px;font-weight:600;background:var(--accent-light);color:var(--accent);"></span>
+        </div>
+        <div class="sidebar-nav">
+            <a href="/" class="nav-item">
+                <span class="icon">&#9707;</span> Dashboard
+            </a>
+            <a href="/orders" class="nav-item">
+                <span class="icon">&#9783;</span> Order History
+            </a>
+            <a href="/signal-history" class="nav-item active">
+                <span class="icon">&#9873;</span> Signal History
+            </a>
+            <a href="/execution" class="nav-item">
+                <span class="icon">&#9889;</span> Execution
+            </a>
+            <a href="/settings" class="nav-item">
+                <span class="icon">&#9881;</span> Indicator Settings
+            </a>
+            <a href="/accounts" class="nav-item">
+                <span class="icon">&#9656;</span> Accounts
+            </a>
+            <a href="/indices" class="nav-item">
+                <span class="icon">&#9638;</span> Index Manager
+            </a>
+            <a href="/performance" class="nav-item">
+                <span class="icon">&#9670;</span> Performance
+            </a>
+            <a href="/notifications" class="nav-item"><span class="icon">&#128276;</span> Notifications</a>
+        </div>
+        <div class="sidebar-footer">
+            <div class="sidebar-status">
+                <span class="status-dot" id="brokerStatus"></span>
+                <span id="brokerStatusText">AngelOne: Not Connected</span>
+            </div>
+            <div class="theme-toggle" onclick="toggleTheme()">
+                <span id="themeLabel">Light Mode</span>
+                <div class="theme-toggle-switch"></div>
+            </div>
+            <div style="padding:6px 0;">
+                <a href="#" onclick="logout()" style="font-size:12px;color:var(--text-muted);text-decoration:none;">Logout</a>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Content -->
+    <main class="main">
+        <div class="page-header">
+            <h1>Signal History</h1>
+            <div class="page-header-actions">
+                <button class="btn" onclick="exportCSV()">&#8615; Export CSV</button>
+            </div>
+        </div>
+
+        <!-- Stats -->
+        <div class="stats-row">
+            <div class="stat-card">
+                <div class="stat-label">Total Signals</div>
+                <div class="stat-value" id="statTotal">0</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">Executed</div>
+                <div class="stat-value green" id="statExecuted">0</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">Skipped</div>
+                <div class="stat-value" id="statSkipped">0</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">Expired</div>
+                <div class="stat-value" id="statExpired">0</div>
+            </div>
+        </div>
+
+        <!-- Filters -->
+        <div class="filters-row">
+            <div class="filter-group">
+                <label>From</label>
+                <input type="date" id="filterFrom">
+            </div>
+            <div class="filter-group">
+                <label>To</label>
+                <input type="date" id="filterTo">
+            </div>
+            <div class="filter-group">
+                <label>Index</label>
+                <select id="filterIndex">
+                    <option value="">All Indices</option>
+                    <option value="NIFTY 50">Nifty 50</option>
+                    <option value="BANKNIFTY">Bank Nifty</option>
+                    <option value="FINNIFTY">FinNifty</option>
+                    <option value="MIDCPNIFTY">MidcpNifty</option>
+                </select>
+            </div>
+            <div class="filter-group">
+                <label>Direction</label>
+                <select id="filterDirection">
+                    <option value="">All</option>
+                    <option value="BUY">BUY</option>
+                    <option value="SELL">SELL</option>
+                </select>
+            </div>
+            <div class="filter-group">
+                <label>Signal Path</label>
+                <select id="filterPath">
+                    <option value="">All</option>
+                    <option value="ICT Confluence">ICT</option>
+                    <option value="UT Bot">UT Bot</option>
+                </select>
+            </div>
+            <div class="filter-group">
+                <label>Status</label>
+                <select id="filterStatus">
+                    <option value="">All</option>
+                    <option value="executed">Executed</option>
+                    <option value="skipped">Skipped</option>
+                    <option value="expired">Expired</option>
+                </select>
+            </div>
+            <div class="filter-group" style="margin-left: auto;">
+                <label>&nbsp;</label>
+                <button class="btn btn-primary" onclick="applyFilters()">Apply Filters</button>
+            </div>
+        </div>
+
+        <!-- Signals Table -->
+        <div class="table-container">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Time</th>
+                        <th>Index</th>
+                        <th>Direction</th>
+                        <th>Entry</th>
+                        <th>SL</th>
+                        <th>TP</th>
+                        <th>R:R</th>
+                        <th>Result</th>
+                        <th>Points</th>
+                        <th>Signal Path</th>
+                        <th>Confluence</th>
+                        <th>Factors</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody id="signalsBody">
+                </tbody>
+            </table>
+
+            <div id="emptyState" class="empty-state" style="display: none;">
+                <div class="icon">&#128225;</div>
+                <p>No signals found. Adjust your filters or wait for signals to be generated.</p>
+            </div>
+
+            <div class="pagination" id="pagination">
+                <span id="paginationInfo">Showing 0 of 0 signals</span>
+                <div class="pagination-controls" id="paginationControls">
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        // State
+        let currentPage = 1;
+        const pageSize = 25;
+        let totalSignals = 0;
+
+        // Theme
+        function toggleTheme() {
+            const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+            document.documentElement.setAttribute('data-theme', isDark ? 'light' : 'dark');
+            document.getElementById('themeLabel').textContent = isDark ? 'Light Mode' : 'Dark Mode';
+            localStorage.setItem('theme', isDark ? 'light' : 'dark');
+        }
+
+        (function initTheme() {
+            const saved = localStorage.getItem('theme') || 'light';
+            document.documentElement.setAttribute('data-theme', saved);
+            document.getElementById('themeLabel').textContent = saved === 'dark' ? 'Dark Mode' : 'Light Mode';
+        })();
+
+        // Set default date range (last 30 days)
+        (function initDates() {
+            const today = new Date();
+            const monthAgo = new Date(today);
+            monthAgo.setDate(monthAgo.getDate() - 30);
+            document.getElementById('filterTo').value = today.toISOString().split('T')[0];
+            document.getElementById('filterFrom').value = monthAgo.toISOString().split('T')[0];
+        })();
+
+        function getFilterParams() {
+            const params = new URLSearchParams();
+            const from = document.getElementById('filterFrom').value;
+            const to = document.getElementById('filterTo').value;
+            const index = document.getElementById('filterIndex').value;
+            const direction = document.getElementById('filterDirection').value;
+            const path = document.getElementById('filterPath').value;
+            const status = document.getElementById('filterStatus').value;
+
+            if (from) params.set('from', from);
+            if (to) params.set('to', to);
+            if (index) params.set('index', index);
+            if (direction) params.set('direction', direction);
+            if (path) params.set('path', path);
+            if (status) params.set('status', status);
+            return params;
+        }
+
+        // Fetch signals
+        async function fetchSignals() {
+            const params = getFilterParams();
+            params.set('limit', pageSize);
+            params.set('offset', (currentPage - 1) * pageSize);
+
+            try {
+                const response = await fetch('/api/signals/history?' + params.toString());
+                if (!response.ok) throw new Error('Failed to fetch signals');
+                const data = await response.json();
+                totalSignals = data.total || 0;
+                renderSignals(data.signals || []);
+                renderPagination();
+                updateStats(data.signals || [], totalSignals);
+            } catch (err) {
+                console.error('Error fetching signals:', err);
+                renderSignals([]);
+                totalSignals = 0;
+                renderPagination();
+            }
+        }
+
+        // Update stats cards
+        function updateStats(signals, total) {
+            document.getElementById('statTotal').textContent = total;
+            // Count from current page — for accurate totals we'd need a separate API call
+            // but this gives a quick view
+            let executed = 0, skipped = 0, expired = 0;
+            signals.forEach(function(s) {
+                if (s.was_executed) executed++;
+                else if (s.was_skipped) skipped++;
+                else expired++;
+            });
+            document.getElementById('statExecuted').textContent = executed;
+            document.getElementById('statSkipped').textContent = skipped;
+            document.getElementById('statExpired').textContent = expired;
+        }
+
+        function esc(s) { var d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+
+        // Render signals table
+        function renderSignals(signals) {
+            var tbody = document.getElementById('signalsBody');
+            var emptyState = document.getElementById('emptyState');
+
+            if (!signals.length) {
+                tbody.innerHTML = '';
+                emptyState.style.display = 'block';
+                return;
+            }
+
+            emptyState.style.display = 'none';
+            tbody.innerHTML = signals.map(function(s) {
+                // Direction badge
+                var dirClass = (s.direction || '').toUpperCase() === 'BUY' ? 'badge-buy' : 'badge-sell';
+                var dirText = esc(s.direction || '--');
+
+                // Signal path badge
+                var pathText = esc(s.signal_path || '--');
+                var pathClass = '';
+                if (s.signal_path && s.signal_path.indexOf('ICT') >= 0) pathClass = 'badge-ict';
+                else if (s.signal_path && s.signal_path.indexOf('UT') >= 0) pathClass = 'badge-utbot';
+
+                // Status
+                var statusText = 'Expired';
+                var statusClass = 'badge-expired';
+                if (s.was_executed) { statusText = 'Executed'; statusClass = 'badge-executed'; }
+                else if (s.was_skipped) { statusText = 'Skipped'; statusClass = 'badge-skipped'; }
+
+                // Result badge
+                var resultText = s.result || '--';
+                var resultClass = '';
+                if (s.result === 'TP HIT') resultClass = 'badge-executed';
+                else if (s.result === 'SL HIT') resultClass = 'badge-expired';
+
+                // Points
+                var pts = s.result_points;
+                var ptsText = pts != null ? (pts >= 0 ? '+' : '') + pts.toFixed(2) : '--';
+                var ptsClass = pts != null ? (pts >= 0 ? 'pnl-positive' : 'pnl-negative') : '';
+
+                // Prices
+                var entry = s.entry_price != null ? '\u20B9' + s.entry_price.toFixed(2) : '--';
+                var sl = s.sl_price != null ? '\u20B9' + s.sl_price.toFixed(2) : '--';
+                var tp = s.tp_price != null ? '\u20B9' + s.tp_price.toFixed(2) : '--';
+                var rr = s.rr != null ? '1:' + s.rr.toFixed(1) : '--';
+
+                // Confluence bar
+                var conf = s.confluence_score || 0;
+                var confPct = Math.min(conf, 100);
+                var fillColor = conf >= 65 ? 'var(--green)' : (conf >= 50 ? 'var(--yellow)' : 'var(--red)');
+
+                // Time
+                var time = '--';
+                try {
+                    var d = new Date(s.timestamp);
+                    time = d.toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+                } catch(e) {}
+
+                return '<tr>' +
+                    '<td>' + time + '</td>' +
+                    '<td>' + esc(s.index_name || '--') + '</td>' +
+                    '<td><span class="badge ' + dirClass + '">' + dirText + '</span></td>' +
+                    '<td>' + entry + '</td>' +
+                    '<td style="color:var(--red)">' + sl + '</td>' +
+                    '<td style="color:var(--green)">' + tp + '</td>' +
+                    '<td>' + rr + '</td>' +
+                    '<td><span class="badge ' + resultClass + '">' + esc(resultText) + '</span></td>' +
+                    '<td class="' + ptsClass + '">' + ptsText + '</td>' +
+                    '<td><span class="badge ' + pathClass + '">' + pathText + '</span></td>' +
+                    '<td><div class="confluence-bar"><div class="fill" style="width:' + confPct + '%;background:' + fillColor + '"></div></div>' + conf.toFixed(1) + '</td>' +
+                    '<td>' + (s.factor_count || 0) + '</td>' +
+                    '<td><span class="badge ' + statusClass + '">' + statusText + '</span></td>' +
+                '</tr>';
+            }).join('');
+        }
+
+        // Pagination
+        function renderPagination() {
+            var totalPages = Math.max(1, Math.ceil(totalSignals / pageSize));
+            var start = totalSignals > 0 ? (currentPage - 1) * pageSize + 1 : 0;
+            var end = Math.min(currentPage * pageSize, totalSignals);
+
+            document.getElementById('paginationInfo').textContent =
+                'Showing ' + start + '-' + end + ' of ' + totalSignals + ' signals';
+
+            var controls = document.getElementById('paginationControls');
+            var html = '<button class="page-btn" onclick="goToPage(' + (currentPage - 1) + ')" ' + (currentPage <= 1 ? 'disabled' : '') + '>&laquo;</button>';
+
+            for (var i = 1; i <= totalPages && i <= 7; i++) {
+                html += '<button class="page-btn ' + (i === currentPage ? 'active' : '') + '" onclick="goToPage(' + i + ')">' + i + '</button>';
+            }
+
+            if (totalPages > 7) {
+                html += '<button class="page-btn" disabled>...</button>';
+                html += '<button class="page-btn ' + (totalPages === currentPage ? 'active' : '') + '" onclick="goToPage(' + totalPages + ')">' + totalPages + '</button>';
+            }
+
+            html += '<button class="page-btn" onclick="goToPage(' + (currentPage + 1) + ')" ' + (currentPage >= totalPages ? 'disabled' : '') + '>&raquo;</button>';
+            controls.innerHTML = html;
+        }
+
+        function goToPage(page) {
+            if (page < 1) return;
+            currentPage = page;
+            fetchSignals();
+        }
+
+        function applyFilters() {
+            currentPage = 1;
+            fetchSignals();
+        }
+
+        // Export CSV
+        async function exportCSV() {
+            var params = getFilterParams();
+            try {
+                var response = await fetch('/api/signals/history/export?' + params.toString());
+                var blob = await response.blob();
+                var url = URL.createObjectURL(blob);
+                var a = document.createElement('a');
+                a.href = url;
+                var from = document.getElementById('filterFrom').value;
+                var to = document.getElementById('filterTo').value;
+                a.download = 'signals_' + from + '_' + to + '.csv';
+                a.click();
+                URL.revokeObjectURL(url);
+            } catch (err) {
+                console.error('Error exporting CSV:', err);
+            }
+        }
+
+        // WebSocket for broker status
+        (function connectWebSocket() {
+            var protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+            var ws = new WebSocket(protocol + '//' + location.host + '/ws');
+            ws.onmessage = function(event) {
+                try {
+                    var msg = JSON.parse(event.data);
+                    if (msg.type === 'update' && msg.connected !== undefined) {
+                        var dot = document.getElementById('brokerStatus');
+                        var text = document.getElementById('brokerStatusText');
+                        dot.className = 'status-dot ' + (msg.connected ? 'connected' : 'disconnected');
+                        text.textContent = 'AngelOne: ' + (msg.connected ? 'Connected' : 'Not Connected');
+                    }
+                } catch(e) {}
+            };
+            ws.onclose = function() { setTimeout(connectWebSocket, 3000); };
+        })();
+
+        // Initial load
+        fetchSignals();
+
+        /* Plan badge & Logout */
+        fetch('/api/auth/status').then(function(r){return r.json();}).then(function(d){
+            if(d.logged_in && d.plan){
+                var badge = document.getElementById('planBadge');
+                var text = document.getElementById('planBadgeText');
+                if(badge && text){
+                    text.textContent = d.plan;
+                    badge.style.display = 'block';
+                }
+            }
+        }).catch(function(){});
+
+        window.logout = function() {
+            fetch('/api/auth/logout', {method:'POST'}).then(function(){
+                window.location.href = '/activation';
+            });
+        };
+    </script>
+</body>
+</html>
