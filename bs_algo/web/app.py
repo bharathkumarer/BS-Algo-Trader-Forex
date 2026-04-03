@@ -539,19 +539,19 @@ def create_app(state: AppState = None) -> FastAPI:
 
     @app.get("/settings", response_class=HTMLResponse)
     async def page_settings(request: Request):
-        return templates.TemplateResponse(request=request, name="settings_combined.html")
+        return templates.TemplateResponse(request=request, name="settings.html")
 
     @app.get("/accounts", response_class=HTMLResponse)
     async def page_accounts(request: Request):
-        return StarletteRedirect("/settings?tab=accounts")
+        return templates.TemplateResponse(request=request, name="accounts.html")
 
     @app.get("/execution", response_class=HTMLResponse)
     async def page_execution(request: Request):
-        return StarletteRedirect("/settings?tab=execution")
+        return templates.TemplateResponse(request=request, name="execution.html")
 
     @app.get("/indices", response_class=HTMLResponse)
     async def page_indices(request: Request):
-        return StarletteRedirect("/settings?tab=indices")
+        return templates.TemplateResponse(request=request, name="indices.html")
 
     @app.get("/performance", response_class=HTMLResponse)
     async def page_performance(request: Request):
@@ -559,7 +559,7 @@ def create_app(state: AppState = None) -> FastAPI:
 
     @app.get("/notifications", response_class=HTMLResponse)
     async def page_notifications(request: Request):
-        return StarletteRedirect("/settings?tab=notifications")
+        return templates.TemplateResponse(request=request, name="notifications.html")
 
     @app.get("/pricing", response_class=HTMLResponse)
     async def pricing_page(request: Request):

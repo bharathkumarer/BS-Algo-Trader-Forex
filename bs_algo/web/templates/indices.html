@@ -447,14 +447,9 @@
         </div>
         <div class="sidebar-nav">
             <a href="/" class="nav-item"><span class="icon">&#9707;</span> Dashboard</a>
-            <a href="/orders" class="nav-item"><span class="icon">&#9783;</span> Order History</a>
-            <a href="/signal-history" class="nav-item"><span class="icon">&#9873;</span> Signal History</a>
-            <a href="/execution" class="nav-item"><span class="icon">&#9889;</span> Execution</a>
-            <a href="/settings" class="nav-item"><span class="icon">&#9881;</span> Indicator Settings</a>
-            <a href="/accounts" class="nav-item"><span class="icon">&#9656;</span> Accounts</a>
-            <a href="/indices" class="nav-item active"><span class="icon">&#9638;</span> Index Manager</a>
-            <a href="/performance" class="nav-item"><span class="icon">&#9670;</span> Performance</a>
-            <a href="/notifications" class="nav-item"><span class="icon">&#128276;</span> Notifications</a>
+            <a href="/orders" class="nav-item"><span class="icon">&#9783;</span> Orders</a>
+            <a href="/settings" class="nav-item active"><span class="icon">&#9881;</span> Settings</a>
+            <a href="/pricing" class="nav-item"><span class="icon">&#9670;</span> Pricing</a>
         </div>
         <div class="sidebar-footer">
             <!-- Mode toggle on dashboard only -->
@@ -476,6 +471,14 @@
     <main class="main">
         <div class="page-header">
             <h1>Index Manager</h1>
+        </div>
+
+        <div style="display:flex;gap:8px;margin-bottom:16px;border-bottom:2px solid var(--border-color);padding-bottom:8px;">
+            <a href="/accounts" style="padding:8px 16px;text-decoration:none;font-size:13px;font-weight:600;color:var(--text-secondary);border-bottom:2px solid transparent;margin-bottom:-10px;">Accounts</a>
+            <a href="/settings" style="padding:8px 16px;text-decoration:none;font-size:13px;font-weight:600;color:var(--text-secondary);border-bottom:2px solid transparent;margin-bottom:-10px;">Indicators</a>
+            <a href="/indices" style="padding:8px 16px;text-decoration:none;font-size:13px;font-weight:600;color:var(--accent);border-bottom:2px solid var(--accent);margin-bottom:-10px;">Index Manager</a>
+            <a href="/execution" style="padding:8px 16px;text-decoration:none;font-size:13px;font-weight:600;color:var(--text-secondary);border-bottom:2px solid transparent;margin-bottom:-10px;">Execution</a>
+            <a href="/notifications" style="padding:8px 16px;text-decoration:none;font-size:13px;font-weight:600;color:var(--text-secondary);border-bottom:2px solid transparent;margin-bottom:-10px;">Notifications</a>
         </div>
 
         <!-- Add Index Form -->
