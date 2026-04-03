@@ -1296,6 +1296,17 @@ button { cursor: pointer; font-family: inherit; }
         badge.style.display = 'block';
       }
     }
+    if(d.role === 'admin' || d.role === 'super_admin') {
+      var nav = document.querySelector('.sidebar-nav');
+      if(nav && !document.getElementById('adminNavLink')) {
+        var link = document.createElement('a');
+        link.id = 'adminNavLink';
+        link.href = '/admin';
+        link.className = 'nav-item';
+        link.innerHTML = '<span class="icon">&#9881;</span> Admin Panel';
+        nav.appendChild(link);
+      }
+    }
   }).catch(function(){});
 
   window.logout = function() {

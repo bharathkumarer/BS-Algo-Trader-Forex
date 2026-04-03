@@ -1664,6 +1664,13 @@ def create_app(state: AppState = None) -> FastAPI:
             ],
         }
 
+    # ===================================================================
+    # Admin dashboard
+    # ===================================================================
+    from bs_algo.web.admin.admin_routes import create_admin_router
+    admin_router = create_admin_router(state, templates)
+    app.include_router(admin_router)
+
     return app
 
 
