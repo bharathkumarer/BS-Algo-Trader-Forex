@@ -501,6 +501,14 @@ def create_app(state: AppState = None) -> FastAPI:
     async def api_auth_status():
         """Return current license status."""
         from bs_algo.licensing.license_gate import license_gate
+        # Refresh from Firestore if client available
+        if state.license_client and state.license_client.id_token:
+            try:
+                profile = state.license_client.get_user_profile()
+                if profile:
+                    license_gate.update(profile)
+            except Exception:
+                pass  # Use cached state if refresh fails
         return {
             "logged_in": license_gate.logged_in,
             "plan": license_gate.get_plan_display(),
