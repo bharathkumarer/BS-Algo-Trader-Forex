@@ -521,7 +521,7 @@ def create_app(state: AppState = None) -> FastAPI:
 
     @app.get("/orders", response_class=HTMLResponse)
     async def page_orders(request: Request):
-        return templates.TemplateResponse(request=request, name="orders.html")
+        return templates.TemplateResponse(request=request, name="orders_combined.html")
 
     @app.get("/execution", response_class=HTMLResponse)
     async def page_execution(request: Request):
@@ -541,7 +541,7 @@ def create_app(state: AppState = None) -> FastAPI:
 
     @app.get("/performance", response_class=HTMLResponse)
     async def page_performance(request: Request):
-        return templates.TemplateResponse(request=request, name="performance.html")
+        return StarletteRedirect("/orders?tab=performance")
 
     @app.get("/notifications", response_class=HTMLResponse)
     async def page_notifications(request: Request):
@@ -702,7 +702,7 @@ def create_app(state: AppState = None) -> FastAPI:
 
     @app.get("/signal-history", response_class=HTMLResponse)
     async def signal_history_page(request: Request):
-        return templates.TemplateResponse(request=request, name="signal_history.html")
+        return StarletteRedirect("/orders?tab=signals")
 
     # ===================================================================
     # API — Demo Mode (simulate signals for testing)

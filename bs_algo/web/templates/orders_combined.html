@@ -1,0 +1,1224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Orders - BS Algo Trader</title>
+    <style>
+        /* ───────────────────────── CSS Variables ───────────────────────── */
+        :root {
+            --bg-primary: #F4F5FA;
+            --bg-secondary: #F4F5FA;
+            --bg-tertiary: #EEF0F6;
+            --bg-sidebar: #FFFFFF;
+            --bg-card: #FFFFFF;
+            --bg-hover: #EEF0F6;
+            --bg-active: rgba(0,120,180,0.10);
+            --text-primary: #1A1D2E;
+            --text-secondary: #8B90A8;
+            --text-muted: #8B90A8;
+            --border-color: #D8DCE8;
+            --accent: #6B4FE0;
+            --accent-light: rgba(107,79,224,0.10);
+            --green: #00874E;
+            --green-bg: rgba(0,135,78,0.10);
+            --red: #C4305A;
+            --red-bg: rgba(196,48,90,0.10);
+            --yellow: #9A6800;
+            --yellow-bg: rgba(154,104,0,0.10);
+            --cyan: #0078B4;
+            --shadow-sm: 0 1px 3px rgba(26,29,46,0.06);
+            --shadow-md: 0 4px 12px rgba(26,29,46,0.10);
+            --radius: 8px;
+            --radius-sm: 4px;
+            --sidebar-width: 220px;
+        }
+
+        [data-theme="dark"] {
+            --bg-primary: #0A0E1A;
+            --bg-secondary: #0A0E1A;
+            --bg-tertiary: #181E35;
+            --bg-sidebar: #12172B;
+            --bg-card: #12172B;
+            --bg-hover: #181E35;
+            --bg-active: rgba(0,212,255,0.12);
+            --text-primary: #E4E7F1;
+            --text-secondary: #5A6080;
+            --text-muted: #5A6080;
+            --border-color: #232940;
+            --accent: #7C5CFC;
+            --accent-light: rgba(124,92,252,0.12);
+            --green: #00E89D;
+            --green-bg: rgba(0,232,157,0.12);
+            --red: #FF5C8A;
+            --red-bg: rgba(255,92,138,0.12);
+            --yellow: #FFAA2E;
+            --yellow-bg: rgba(255,170,46,0.12);
+            --cyan: #00D4FF;
+            --shadow-sm: 0 1px 3px rgba(0,0,0,0.3);
+            --shadow-md: 0 4px 12px rgba(0,0,0,0.4);
+        }
+
+        /* ───────────────────────── Reset / Base ───────────────────────── */
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: var(--bg-secondary);
+            color: var(--text-primary);
+            display: flex;
+            min-height: 100vh;
+        }
+
+        /* ───────────────────────── Sidebar ───────────────────────── */
+        .sidebar { width: var(--sidebar-width); background: var(--bg-sidebar); border-right: 1px solid var(--border-color); display: flex; flex-direction: column; position: fixed; top: 0; left: 0; bottom: 0; z-index: 100; }
+        .sidebar-logo { padding: 20px 16px; font-weight: 700; font-size: 16px; color: var(--accent); border-bottom: 1px solid var(--border-color); display: flex; align-items: center; gap: 8px; }
+        .sidebar-logo .dot { width: 8px; height: 8px; background: var(--green); border-radius: 50%; display: inline-block; }
+        .sidebar-nav { flex: 1; padding: 8px 0; }
+        .nav-item { display: flex; align-items: center; gap: 10px; padding: 10px 16px; color: var(--text-secondary); text-decoration: none; font-size: 13px; border-left: 3px solid transparent; transition: all 0.15s; }
+        .nav-item:hover { background: var(--bg-hover); color: var(--text-primary); }
+        .nav-item.active { background: var(--bg-active); color: var(--accent); border-left-color: var(--accent); font-weight: 600; }
+        .nav-item .icon { width: 18px; text-align: center; font-size: 14px; }
+        .sidebar-footer { padding: 12px 16px; border-top: 1px solid var(--border-color); }
+        .sidebar-status { font-size: 11px; color: var(--text-muted); display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+        .status-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--text-muted); }
+        .status-dot.connected { background: var(--green); }
+        .status-dot.disconnected { background: var(--red); }
+        .theme-toggle { display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: var(--text-muted); cursor: pointer; padding: 6px 0; }
+        .theme-toggle-switch { width: 36px; height: 20px; background: var(--border-color); border-radius: 10px; position: relative; transition: background 0.2s; }
+        .theme-toggle-switch::after { content: ''; width: 16px; height: 16px; background: white; border-radius: 50%; position: absolute; top: 2px; left: 2px; transition: transform 0.2s; }
+        [data-theme="dark"] .theme-toggle-switch { background: var(--accent); }
+        [data-theme="dark"] .theme-toggle-switch::after { transform: translateX(16px); }
+
+        .mode-badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 12px; font-size: 11px; font-weight: 600; margin-bottom: 8px; }
+        .mode-badge.paper { background: var(--yellow-bg, #fffbeb); color: var(--yellow, #d97706); border: 1px solid var(--yellow, #d97706); }
+        .mode-badge.live { background: var(--green-bg, #ecfdf5); color: var(--green, #0d9f6e); border: 1px solid var(--green, #0d9f6e); }
+        .mode-badge .mode-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+
+        /* ───────────────────────── Main content ───────────────────────── */
+        .main { margin-left: var(--sidebar-width); flex: 1; padding: 24px; min-height: 100vh; }
+        .page-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+        .page-header h1 { font-size: 22px; font-weight: 700; color: var(--text-primary); }
+        .page-header-actions { display: flex; gap: 8px; }
+
+        /* ───────────────────────── Tabs (same as admin.html) ───────────────────────── */
+        .tab-nav { display: flex; gap: 0; border-bottom: 2px solid var(--border-color); margin-bottom: 24px; }
+        .tab-btn { padding: 10px 20px; font-size: 13px; font-weight: 500; color: var(--text-secondary); background: none; border: none; border-bottom: 2px solid transparent; margin-bottom: -2px; cursor: pointer; transition: all 0.15s; position: relative; }
+        .tab-btn:hover { color: var(--text-primary); }
+        .tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+        .tab-panel { display: none; }
+        .tab-panel.active { display: block; }
+
+        /* ───────────────────────── Buttons ───────────────────────── */
+        .btn { padding: 8px 16px; border: 1px solid var(--border-color); border-radius: var(--radius-sm); background: var(--bg-card); color: var(--text-primary); font-size: 13px; cursor: pointer; transition: all 0.15s; display: inline-flex; align-items: center; gap: 6px; }
+        .btn:hover { background: var(--bg-hover); }
+        .btn-primary { background: var(--accent); color: white; border-color: var(--accent); }
+        .btn-primary:hover { opacity: 0.9; }
+
+        /* ───────────────────────── Filters ───────────────────────── */
+        .filters-row { display: flex; flex-wrap: wrap; gap: 10px; padding: 16px; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius); margin-bottom: 16px; box-shadow: var(--shadow-sm); align-items: flex-end; }
+        .filter-group { display: flex; flex-direction: column; gap: 4px; }
+        .filter-group label { font-size: 11px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; }
+        .filter-group input, .filter-group select { padding: 6px 10px; border: 1px solid var(--border-color); border-radius: var(--radius-sm); background: var(--bg-primary); color: var(--text-primary); font-size: 13px; outline: none; }
+        .filter-group input:focus, .filter-group select:focus { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-light); }
+
+        /* ───────────────────────── Toggle switch ───────────────────────── */
+        .toggle-wrapper { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+        .toggle-track { width: 40px; height: 22px; background: var(--border-color); border-radius: 11px; position: relative; cursor: pointer; transition: background 0.2s; }
+        .toggle-track.active { background: var(--accent); }
+        .toggle-track::after { content: ''; width: 18px; height: 18px; background: white; border-radius: 50%; position: absolute; top: 2px; left: 2px; transition: transform 0.2s; box-shadow: 0 1px 3px rgba(0,0,0,0.2); }
+        .toggle-track.active::after { transform: translateX(18px); }
+
+        /* ───────────────────────── Table ───────────────────────── */
+        .table-container { background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius); box-shadow: var(--shadow-sm); overflow: hidden; }
+        table { width: 100%; border-collapse: collapse; font-size: 13px; }
+        thead { background: var(--bg-tertiary); }
+        th { padding: 10px 12px; text-align: left; font-weight: 600; color: var(--text-secondary); font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; border-bottom: 1px solid var(--border-color); }
+        td { padding: 10px 12px; border-bottom: 1px solid var(--border-color); color: var(--text-primary); }
+        tbody tr:hover { background: var(--bg-hover); }
+        tbody tr:last-child td { border-bottom: none; }
+
+        .badge { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 11px; font-weight: 600; }
+        .badge-ce { background: var(--green-bg); color: var(--green); }
+        .badge-pe { background: var(--red-bg); color: var(--red); }
+        .badge-sl { background: var(--red-bg); color: var(--red); }
+        .badge-tp { background: var(--green-bg); color: var(--green); }
+        .badge-manual { background: var(--yellow-bg); color: var(--yellow); }
+        .badge-trailing { background: var(--accent-light); color: var(--accent); }
+        .badge-paper { background: var(--yellow-bg); color: var(--yellow); }
+        .badge-buy { background: var(--green-bg); color: var(--green); }
+        .badge-sell { background: var(--red-bg); color: var(--red); }
+        .badge-executed { background: var(--green-bg); color: var(--green); }
+        .badge-skipped { background: var(--yellow-bg); color: var(--yellow); }
+        .badge-expired { background: var(--red-bg); color: var(--red); }
+        .badge-ict { background: var(--accent-light); color: var(--accent); }
+        .badge-utbot { background: var(--yellow-bg); color: var(--yellow); }
+        .badge-best { background: var(--green-bg); color: var(--green); }
+        .badge-worst { background: var(--red-bg); color: var(--red); }
+
+        .pnl-positive { color: var(--green); font-weight: 600; }
+        .pnl-negative { color: var(--red); font-weight: 600; }
+
+        /* ───────────────────────── Pagination ───────────────────────── */
+        .pagination { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; border-top: 1px solid var(--border-color); font-size: 13px; color: var(--text-secondary); }
+        .pagination-controls { display: flex; gap: 4px; }
+        .page-btn { width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; border: 1px solid var(--border-color); border-radius: var(--radius-sm); background: var(--bg-card); color: var(--text-secondary); cursor: pointer; font-size: 12px; transition: all 0.15s; }
+        .page-btn:hover { background: var(--bg-hover); }
+        .page-btn.active { background: var(--accent); color: white; border-color: var(--accent); }
+        .page-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+        .empty-state { padding: 48px; text-align: center; color: var(--text-muted); }
+        .empty-state .icon { font-size: 36px; margin-bottom: 12px; }
+        .empty-state p { font-size: 14px; }
+
+        /* ───────────────────────── Signal History: confluence bar ───────────────────────── */
+        .confluence-bar { width: 80px; height: 6px; background: var(--bg-tertiary); border-radius: 3px; overflow: hidden; display: inline-block; vertical-align: middle; margin-right: 6px; }
+        .confluence-bar .fill { height: 100%; border-radius: 3px; }
+
+        /* ───────────────────────── Signal History: stats row ───────────────────────── */
+        .sig-stats-row { display: flex; gap: 12px; margin-bottom: 16px; }
+        .sig-stat-card { flex: 1; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius); padding: 14px 16px; box-shadow: var(--shadow-sm); }
+        .sig-stat-card .stat-label { font-size: 11px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px; }
+        .sig-stat-card .stat-value { font-size: 20px; font-weight: 700; color: var(--text-primary); }
+        .sig-stat-card .stat-value.green { color: var(--green); }
+
+        /* ───────────────────────── Performance: mode toggle ───────────────────────── */
+        .mode-toggle { display: inline-flex; border: 1px solid var(--border-color); border-radius: var(--radius); overflow: hidden; }
+        .mode-btn { padding: 8px 20px; font-size: 13px; font-weight: 500; cursor: pointer; border: none; background: var(--bg-card); color: var(--text-secondary); transition: all 0.15s; }
+        .mode-btn:first-child { border-right: 1px solid var(--border-color); }
+        .mode-btn.active { background: var(--accent); color: white; }
+        .mode-btn:hover:not(.active) { background: var(--bg-hover); }
+
+        /* ───────────────────────── Performance: stats row ───────────────────────── */
+        .perf-stats-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 24px; }
+        .perf-stat-card { background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius); box-shadow: var(--shadow-sm); padding: 16px; text-align: center; }
+        .perf-stat-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; color: var(--text-muted); margin-bottom: 6px; }
+        .perf-stat-value { font-size: 24px; font-weight: 700; }
+        .perf-stat-value.positive { color: var(--green); }
+        .perf-stat-value.negative { color: var(--red); }
+        .perf-stat-sub { font-size: 11px; color: var(--text-muted); margin-top: 4px; }
+
+        /* ───────────────────────── Performance: chart ───────────────────────── */
+        .chart-section { background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius); box-shadow: var(--shadow-sm); padding: 20px; margin-bottom: 24px; }
+        .chart-title { font-size: 15px; font-weight: 600; margin-bottom: 16px; }
+        .bar-chart { display: flex; align-items: flex-end; gap: 4px; height: 200px; padding-top: 10px; border-bottom: 1px solid var(--border-color); position: relative; }
+        .bar-chart .zero-line { position: absolute; left: 0; right: 0; border-top: 1px dashed var(--text-muted); }
+        .bar-group { flex: 1; display: flex; flex-direction: column; align-items: center; position: relative; height: 100%; justify-content: flex-end; }
+        .bar { width: 100%; max-width: 28px; border-radius: 3px 3px 0 0; transition: opacity 0.15s; min-height: 2px; }
+        .bar:hover { opacity: 0.8; }
+        .bar.positive { background: var(--green); }
+        .bar.negative { background: var(--red); border-radius: 0 0 3px 3px; }
+        .bar-label { font-size: 9px; color: var(--text-muted); margin-top: 6px; text-align: center; white-space: nowrap; }
+        .bar-value { font-size: 9px; color: var(--text-secondary); margin-bottom: 3px; font-weight: 500; }
+        .chart-labels { display: flex; gap: 4px; padding-top: 4px; }
+        .chart-labels span { flex: 1; text-align: center; font-size: 9px; color: var(--text-muted); }
+
+        /* ───────────────────────── Performance: tables ───────────────────────── */
+        .table-section { background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius); box-shadow: var(--shadow-sm); margin-bottom: 24px; overflow: hidden; }
+        .table-section-header { padding: 14px 16px; font-weight: 600; font-size: 14px; border-bottom: 1px solid var(--border-color); background: var(--bg-tertiary); }
+        .tables-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+    </style>
+</head>
+<body>
+    <!-- Sidebar (NEW 5-item navigation) -->
+    <nav class="sidebar">
+        <div class="sidebar-logo">
+            <span class="dot"></span> BS Algo Trader
+        </div>
+        <div id="planBadge" style="padding:4px 16px;display:none;">
+            <span id="planBadgeText" style="display:inline-block;padding:3px 10px;border-radius:10px;font-size:11px;font-weight:600;background:var(--accent-light);color:var(--accent);"></span>
+        </div>
+        <div class="sidebar-nav">
+            <a href="/" class="nav-item">
+                <span class="icon">&#9707;</span> Dashboard
+            </a>
+            <a href="/orders" class="nav-item active">
+                <span class="icon">&#9783;</span> Orders
+            </a>
+            <a href="/settings" class="nav-item">
+                <span class="icon">&#9881;</span> Settings
+            </a>
+            <a href="/pricing" class="nav-item">
+                <span class="icon">&#9670;</span> Pricing
+            </a>
+        </div>
+        <div class="sidebar-footer">
+            <div class="sidebar-status">
+                <span class="status-dot" id="brokerStatus"></span>
+                <span id="brokerStatusText">AngelOne: Not Connected</span>
+            </div>
+            <div class="theme-toggle" onclick="toggleTheme()">
+                <span id="themeLabel">Light Mode</span>
+                <div class="theme-toggle-switch"></div>
+            </div>
+            <div style="padding:6px 0;">
+                <a href="#" onclick="logout()" style="font-size:12px;color:var(--text-muted);text-decoration:none;">Logout</a>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Content -->
+    <main class="main">
+        <div class="page-header">
+            <h1>Orders</h1>
+        </div>
+
+        <!-- Holiday Banner -->
+        <div id="holidayBanner" style="display:none; background:var(--yellow-bg); color:var(--yellow); padding:10px 16px; font-size:13px; font-weight:500; border-radius:var(--radius); margin-bottom:12px;">
+            <span id="holidayText"></span>
+        </div>
+
+        <!-- Sub-Tab Navigation -->
+        <div class="tab-nav">
+            <button class="tab-btn active" data-tab="orders">Order History</button>
+            <button class="tab-btn" data-tab="signals">Signal History</button>
+            <button class="tab-btn" data-tab="performance">Performance</button>
+        </div>
+
+        <!-- ═══════════════════════════════════════════════════════════ -->
+        <!-- TAB 1: Order History                                       -->
+        <!-- ═══════════════════════════════════════════════════════════ -->
+        <div id="tab-orders" class="tab-panel active">
+            <div style="display:flex;justify-content:flex-end;margin-bottom:12px;">
+                <button class="btn" onclick="OrdersTab.exportCSV()">&#8615; Export CSV</button>
+            </div>
+
+            <!-- Filters -->
+            <div class="filters-row">
+                <div class="filter-group">
+                    <label>From</label>
+                    <input type="date" id="ordFilterFrom">
+                </div>
+                <div class="filter-group">
+                    <label>To</label>
+                    <input type="date" id="ordFilterTo">
+                </div>
+                <div class="filter-group">
+                    <label>Index</label>
+                    <select id="ordFilterIndex">
+                        <option value="">All Indices</option>
+                        <option value="NIFTY 50">Nifty 50</option>
+                        <option value="BANKNIFTY">Bank Nifty</option>
+                        <option value="FINNIFTY">FinNifty</option>
+                        <option value="MIDCPNIFTY">MidcpNifty</option>
+                    </select>
+                </div>
+                <div class="filter-group">
+                    <label>Direction</label>
+                    <select id="ordFilterDirection">
+                        <option value="">All</option>
+                        <option value="BUY">BUY</option>
+                        <option value="SELL">SELL</option>
+                    </select>
+                </div>
+                <div class="filter-group">
+                    <label>P&amp;L</label>
+                    <select id="ordFilterPnl">
+                        <option value="">All</option>
+                        <option value="profit">Profit</option>
+                        <option value="loss">Loss</option>
+                    </select>
+                </div>
+                <div class="filter-group">
+                    <label>Mode</label>
+                    <div class="toggle-wrapper">
+                        <span>Paper</span>
+                        <div class="toggle-track" id="ordFilterPaperLive" onclick="OrdersTab.togglePaperLive(this)"></div>
+                        <span>Live</span>
+                    </div>
+                </div>
+                <div class="filter-group" style="margin-left: auto;">
+                    <label>&nbsp;</label>
+                    <button class="btn btn-primary" onclick="OrdersTab.applyFilters()">Apply Filters</button>
+                </div>
+            </div>
+
+            <!-- Orders Table -->
+            <div class="table-container">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Time</th>
+                            <th>Index</th>
+                            <th>Strike</th>
+                            <th>Direction</th>
+                            <th>Entry</th>
+                            <th>Exit</th>
+                            <th>P&amp;L</th>
+                            <th>R:R</th>
+                            <th>Exit Reason</th>
+                            <th>Mode</th>
+                        </tr>
+                    </thead>
+                    <tbody id="ordersBody"></tbody>
+                </table>
+                <div id="ordEmptyState" class="empty-state" style="display: none;">
+                    <div class="icon">&#128196;</div>
+                    <p>No orders found. Adjust your filters or start trading.</p>
+                </div>
+                <div class="pagination" id="ordPagination">
+                    <span id="ordPaginationInfo">Showing 0 of 0 orders</span>
+                    <div class="pagination-controls" id="ordPaginationControls"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ═══════════════════════════════════════════════════════════ -->
+        <!-- TAB 2: Signal History                                      -->
+        <!-- ═══════════════════════════════════════════════════════════ -->
+        <div id="tab-signals" class="tab-panel">
+            <div style="display:flex;justify-content:flex-end;margin-bottom:12px;">
+                <button class="btn" onclick="SignalsTab.exportCSV()">&#8615; Export CSV</button>
+            </div>
+
+            <!-- Stats -->
+            <div class="sig-stats-row">
+                <div class="sig-stat-card">
+                    <div class="stat-label">Total Signals</div>
+                    <div class="stat-value" id="sigStatTotal">0</div>
+                </div>
+                <div class="sig-stat-card">
+                    <div class="stat-label">Executed</div>
+                    <div class="stat-value green" id="sigStatExecuted">0</div>
+                </div>
+                <div class="sig-stat-card">
+                    <div class="stat-label">Skipped</div>
+                    <div class="stat-value" id="sigStatSkipped">0</div>
+                </div>
+                <div class="sig-stat-card">
+                    <div class="stat-label">Expired</div>
+                    <div class="stat-value" id="sigStatExpired">0</div>
+                </div>
+            </div>
+
+            <!-- Filters -->
+            <div class="filters-row">
+                <div class="filter-group">
+                    <label>From</label>
+                    <input type="date" id="sigFilterFrom">
+                </div>
+                <div class="filter-group">
+                    <label>To</label>
+                    <input type="date" id="sigFilterTo">
+                </div>
+                <div class="filter-group">
+                    <label>Index</label>
+                    <select id="sigFilterIndex">
+                        <option value="">All Indices</option>
+                        <option value="NIFTY 50">Nifty 50</option>
+                        <option value="BANKNIFTY">Bank Nifty</option>
+                        <option value="FINNIFTY">FinNifty</option>
+                        <option value="MIDCPNIFTY">MidcpNifty</option>
+                    </select>
+                </div>
+                <div class="filter-group">
+                    <label>Direction</label>
+                    <select id="sigFilterDirection">
+                        <option value="">All</option>
+                        <option value="BUY">BUY</option>
+                        <option value="SELL">SELL</option>
+                    </select>
+                </div>
+                <div class="filter-group">
+                    <label>Signal Path</label>
+                    <select id="sigFilterPath">
+                        <option value="">All</option>
+                        <option value="ICT Confluence">ICT</option>
+                        <option value="UT Bot">UT Bot</option>
+                    </select>
+                </div>
+                <div class="filter-group">
+                    <label>Status</label>
+                    <select id="sigFilterStatus">
+                        <option value="">All</option>
+                        <option value="executed">Executed</option>
+                        <option value="skipped">Skipped</option>
+                        <option value="expired">Expired</option>
+                    </select>
+                </div>
+                <div class="filter-group" style="margin-left: auto;">
+                    <label>&nbsp;</label>
+                    <button class="btn btn-primary" onclick="SignalsTab.applyFilters()">Apply Filters</button>
+                </div>
+            </div>
+
+            <!-- Signals Table -->
+            <div class="table-container">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Time</th>
+                            <th>Index</th>
+                            <th>Direction</th>
+                            <th>Entry</th>
+                            <th>SL</th>
+                            <th>TP</th>
+                            <th>R:R</th>
+                            <th>Result</th>
+                            <th>Points</th>
+                            <th>Signal Path</th>
+                            <th>Confluence</th>
+                            <th>Factors</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody id="signalsBody"></tbody>
+                </table>
+                <div id="sigEmptyState" class="empty-state" style="display: none;">
+                    <div class="icon">&#128225;</div>
+                    <p>No signals found. Adjust your filters or wait for signals to be generated.</p>
+                </div>
+                <div class="pagination" id="sigPagination">
+                    <span id="sigPaginationInfo">Showing 0 of 0 signals</span>
+                    <div class="pagination-controls" id="sigPaginationControls"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ═══════════════════════════════════════════════════════════ -->
+        <!-- TAB 3: Performance                                         -->
+        <!-- ═══════════════════════════════════════════════════════════ -->
+        <div id="tab-performance" class="tab-panel">
+            <div style="display:flex;justify-content:flex-end;margin-bottom:12px;">
+                <div class="mode-toggle">
+                    <button class="mode-btn active" id="perfBtnLive" onclick="PerfTab.setMode('live')">Live</button>
+                    <button class="mode-btn" id="perfBtnPaper" onclick="PerfTab.setMode('paper')">Paper</button>
+                </div>
+            </div>
+
+            <!-- Top Stats -->
+            <div class="perf-stats-row">
+                <div class="perf-stat-card">
+                    <div class="perf-stat-label">Total P&amp;L</div>
+                    <div class="perf-stat-value" id="perfStatPnl">--</div>
+                    <div class="perf-stat-sub" id="perfStatPnlSub"></div>
+                </div>
+                <div class="perf-stat-card">
+                    <div class="perf-stat-label">Win Rate</div>
+                    <div class="perf-stat-value" id="perfStatWinRate">--</div>
+                    <div class="perf-stat-sub" id="perfStatWinRateSub"></div>
+                </div>
+                <div class="perf-stat-card">
+                    <div class="perf-stat-label">Total Trades</div>
+                    <div class="perf-stat-value" id="perfStatTrades">--</div>
+                    <div class="perf-stat-sub" id="perfStatTradesSub"></div>
+                </div>
+                <div class="perf-stat-card">
+                    <div class="perf-stat-label">Avg R:R Achieved</div>
+                    <div class="perf-stat-value" id="perfStatRR">--</div>
+                    <div class="perf-stat-sub" id="perfStatRRSub"></div>
+                </div>
+            </div>
+
+            <!-- Daily P&L Chart -->
+            <div class="chart-section">
+                <div class="chart-title">Daily P&amp;L (Last 30 Days)</div>
+                <div class="bar-chart" id="perfDailyChart"></div>
+                <div class="chart-labels" id="perfDailyChartLabels"></div>
+            </div>
+
+            <!-- Best/Worst Trades + Per-Index Breakdown -->
+            <div class="tables-grid">
+                <div class="table-section">
+                    <div class="table-section-header">Best / Worst Trades</div>
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Type</th>
+                                <th>Index</th>
+                                <th>Strike</th>
+                                <th>P&amp;L</th>
+                                <th>Date</th>
+                            </tr>
+                        </thead>
+                        <tbody id="perfBestWorstBody"></tbody>
+                    </table>
+                    <div id="perfBwEmpty" class="empty-state" style="display:none;">No trade data yet.</div>
+                </div>
+                <div class="table-section">
+                    <div class="table-section-header">Per-Index Breakdown</div>
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Index</th>
+                                <th>Trades</th>
+                                <th>Win Rate</th>
+                                <th>P&amp;L</th>
+                            </tr>
+                        </thead>
+                        <tbody id="perfIndexBreakdownBody"></tbody>
+                    </table>
+                    <div id="perfIbEmpty" class="empty-state" style="display:none;">No trade data yet.</div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <script>
+    /* ═══════════════════════════════════════════════════════════════════
+       SHARED: Theme, WebSocket, Auth, Holidays
+       ═══════════════════════════════════════════════════════════════════ */
+
+    // Theme
+    function toggleTheme() {
+        var isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+        document.documentElement.setAttribute('data-theme', isDark ? 'light' : 'dark');
+        document.getElementById('themeLabel').textContent = isDark ? 'Light Mode' : 'Dark Mode';
+        localStorage.setItem('theme', isDark ? 'light' : 'dark');
+    }
+    (function initTheme() {
+        var saved = localStorage.getItem('theme') || 'light';
+        document.documentElement.setAttribute('data-theme', saved);
+        document.getElementById('themeLabel').textContent = saved === 'dark' ? 'Dark Mode' : 'Light Mode';
+    })();
+
+    // WebSocket
+    function connectWebSocket() {
+        var protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+        var ws = new WebSocket(protocol + '//' + location.host + '/ws');
+
+        ws.onmessage = function(event) {
+            try {
+                var msg = JSON.parse(event.data);
+                if (msg.type === 'update' && msg.connected !== undefined) {
+                    var dot = document.getElementById('brokerStatus');
+                    var text = document.getElementById('brokerStatusText');
+                    dot.className = 'status-dot ' + (msg.connected ? 'connected' : 'disconnected');
+                    text.textContent = 'AngelOne: ' + (msg.connected ? 'Connected' : 'Not Connected');
+                }
+                if (msg.type === 'order_update') {
+                    if (loadedTabs.orders) OrdersTab.fetch();
+                }
+                if (msg.is_paper !== undefined) updateModeBadge(msg.is_paper);
+            } catch(e) {}
+        };
+
+        ws.onclose = function() {
+            setTimeout(connectWebSocket, 3000);
+        };
+    }
+    connectWebSocket();
+
+    function updateModeBadge(isPaper) {
+        var badge = document.getElementById('modeBadge');
+        var text = document.getElementById('modeText');
+        if (!badge || !text) return;
+        if (isPaper) {
+            badge.className = 'mode-badge paper';
+            text.textContent = 'PAPER TRADE';
+        } else {
+            badge.className = 'mode-badge live';
+            text.textContent = 'LIVE TRADE';
+        }
+    }
+
+    // Holidays
+    fetch('/api/holidays').then(function(r){return r.json();}).then(function(d){
+        var banner = document.getElementById('holidayBanner');
+        var text = document.getElementById('holidayText');
+        if (d.is_holiday_today) {
+            text.textContent = 'Market closed today: ' + d.today_name + ' \u2014 No trades today';
+            banner.style.display = 'block';
+            banner.style.background = 'var(--red-bg)';
+            banner.style.color = 'var(--red)';
+        } else if (d.upcoming && d.upcoming.length > 0 && d.upcoming[0].days_away <= 3) {
+            text.textContent = 'Upcoming holiday: ' + d.upcoming[0].name + ' (' + d.upcoming[0].date + ')';
+            banner.style.display = 'block';
+        }
+    }).catch(function(){});
+
+    // Plan badge & Logout & Admin nav
+    fetch('/api/auth/status').then(function(r){return r.json();}).then(function(d){
+        if(d.logged_in && d.plan){
+            var badge = document.getElementById('planBadge');
+            var text = document.getElementById('planBadgeText');
+            if(badge && text){ text.textContent = d.plan; badge.style.display = 'block'; }
+        }
+        if(d.role === 'admin' || d.role === 'super_admin') {
+            var nav = document.querySelector('.sidebar-nav');
+            if(nav && !document.getElementById('adminNavLink')) {
+                var link = document.createElement('a');
+                link.id = 'adminNavLink';
+                link.href = '/admin';
+                link.className = 'nav-item';
+                link.innerHTML = '<span class="icon">&#9881;</span> Admin Panel';
+                nav.appendChild(link);
+            }
+        }
+    }).catch(function(){});
+
+    window.logout = function() {
+        fetch('/api/auth/logout', {method:'POST'}).then(function(){
+            window.location.href = '/activation';
+        });
+    };
+
+    fetch('/api/status').then(function(r){return r.json();}).then(function(data){
+        updateModeBadge(data.is_paper);
+    }).catch(function(){});
+
+    /* ═══════════════════════════════════════════════════════════════════
+       TAB SWITCHING (same pattern as admin.html) with lazy loading
+       ═══════════════════════════════════════════════════════════════════ */
+    var tabBtns = document.querySelectorAll('.tab-btn');
+    var tabPanels = document.querySelectorAll('.tab-panel');
+    var loadedTabs = {};
+
+    tabBtns.forEach(function(btn) {
+        btn.addEventListener('click', function() {
+            var tab = btn.getAttribute('data-tab');
+            tabBtns.forEach(function(b) { b.classList.remove('active'); });
+            tabPanels.forEach(function(p) { p.classList.remove('active'); });
+            btn.classList.add('active');
+            document.getElementById('tab-' + tab).classList.add('active');
+            loadTab(tab);
+            // Update URL without reload
+            var url = new URL(window.location);
+            if (tab === 'orders') { url.searchParams.delete('tab'); }
+            else { url.searchParams.set('tab', tab); }
+            history.replaceState(null, '', url);
+        });
+    });
+
+    function loadTab(tab) {
+        if (tab === 'orders' && !loadedTabs.orders) { OrdersTab.init(); OrdersTab.fetch(); loadedTabs.orders = true; }
+        if (tab === 'signals' && !loadedTabs.signals) { SignalsTab.init(); SignalsTab.fetch(); loadedTabs.signals = true; }
+        if (tab === 'performance' && !loadedTabs.performance) { PerfTab.fetch(); PerfTab.fetchDaily(); loadedTabs.performance = true; }
+    }
+
+    // Read ?tab= query param and switch to that tab on load
+    (function initTab() {
+        var params = new URLSearchParams(window.location.search);
+        var tab = params.get('tab') || 'orders';
+        var btn = document.querySelector('.tab-btn[data-tab="' + tab + '"]');
+        if (btn) {
+            tabBtns.forEach(function(b) { b.classList.remove('active'); });
+            tabPanels.forEach(function(p) { p.classList.remove('active'); });
+            btn.classList.add('active');
+            document.getElementById('tab-' + tab).classList.add('active');
+        }
+        loadTab(tab);
+    })();
+
+    /* ═══════════════════════════════════════════════════════════════════
+       TAB 1: ORDER HISTORY
+       ═══════════════════════════════════════════════════════════════════ */
+    var OrdersTab = (function() {
+        var currentPage = 1;
+        var pageSize = 25;
+        var totalOrders = 0;
+        var paperLiveFilter = null;
+
+        function init() {
+            var today = new Date();
+            var monthAgo = new Date(today);
+            monthAgo.setDate(monthAgo.getDate() - 30);
+            document.getElementById('ordFilterTo').value = today.toISOString().split('T')[0];
+            document.getElementById('ordFilterFrom').value = monthAgo.toISOString().split('T')[0];
+        }
+
+        function togglePaperLive(el) {
+            el.classList.toggle('active');
+            paperLiveFilter = el.classList.contains('active') ? 'live' : 'paper';
+        }
+
+        function applyFilters() {
+            currentPage = 1;
+            fetchOrders();
+        }
+
+        function fetchOrders() {
+            var params = new URLSearchParams();
+            params.set('limit', pageSize);
+            params.set('offset', (currentPage - 1) * pageSize);
+
+            var from = document.getElementById('ordFilterFrom').value;
+            var to = document.getElementById('ordFilterTo').value;
+            var index = document.getElementById('ordFilterIndex').value;
+            var direction = document.getElementById('ordFilterDirection').value;
+            var pnl = document.getElementById('ordFilterPnl').value;
+
+            if (from) params.set('from', from);
+            if (to) params.set('to', to);
+            if (index) params.set('index', index);
+            if (direction) params.set('direction', direction);
+            if (pnl) params.set('pnl_filter', pnl);
+            if (paperLiveFilter) params.set('mode', paperLiveFilter);
+
+            fetch('/api/orders?' + params.toString())
+                .then(function(r){ return r.json(); })
+                .then(function(data){
+                    renderOrders(data.trades || data.orders || []);
+                    totalOrders = data.total || (data.trades || []).length;
+                    renderPagination();
+                })
+                .catch(function(err){
+                    console.error('Error fetching orders:', err);
+                    renderOrders([]);
+                    totalOrders = 0;
+                    renderPagination();
+                });
+        }
+
+        function renderOrders(orders) {
+            var tbody = document.getElementById('ordersBody');
+            var emptyState = document.getElementById('ordEmptyState');
+
+            if (!orders.length) {
+                tbody.innerHTML = '';
+                emptyState.style.display = 'block';
+                return;
+            }
+
+            emptyState.style.display = 'none';
+            tbody.innerHTML = orders.map(function(order) {
+                var pnlClass = order.pnl >= 0 ? 'pnl-positive' : 'pnl-negative';
+                var pnlSign = order.pnl >= 0 ? '+' : '';
+                var dirBadge = order.option_type === 'CE'
+                    ? '<span class="badge badge-ce">CE</span>'
+                    : '<span class="badge badge-pe">PE</span>';
+                var reasonMap = { 'SL': 'badge-sl', 'TP': 'badge-tp', 'Manual': 'badge-manual', 'Trailing': 'badge-trailing' };
+                var reasonClass = reasonMap[order.exit_reason] || 'badge-manual';
+                var modeBadge = order.is_paper ? '<span class="badge badge-paper">Paper</span>' : '';
+                var time = new Date(order.timestamp).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+
+                return '<tr>' +
+                    '<td>' + time + '</td>' +
+                    '<td>' + (order.index_name || order.index || '--') + '</td>' +
+                    '<td>' + (order.strike || '--') + '</td>' +
+                    '<td>' + dirBadge + ' ' + (order.direction || '') + '</td>' +
+                    '<td>' + (order.entry_price != null ? '\u20B9' + order.entry_price.toFixed(2) : '--') + '</td>' +
+                    '<td>' + (order.exit_price != null ? '\u20B9' + order.exit_price.toFixed(2) : '--') + '</td>' +
+                    '<td class="' + pnlClass + '">' + pnlSign + '\u20B9' + (order.pnl != null ? order.pnl.toFixed(2) : '0.00') + '</td>' +
+                    '<td>' + (order.rr_achieved != null ? '1:' + order.rr_achieved.toFixed(1) : (order.rr != null ? '1:' + order.rr.toFixed(1) : '--')) + '</td>' +
+                    '<td><span class="badge ' + reasonClass + '">' + (order.exit_reason || order.status || '--') + '</span></td>' +
+                    '<td>' + modeBadge + '</td>' +
+                '</tr>';
+            }).join('');
+
+            // Add totals row
+            var closedOrders = orders.filter(function(o){ return o.status === 'closed' && o.pnl != null; });
+            var totalPnl = closedOrders.reduce(function(sum, o){ return sum + (o.pnl || 0); }, 0);
+            var wins = closedOrders.filter(function(o){ return o.pnl > 0; }).length;
+            var losses = closedOrders.filter(function(o){ return o.pnl < 0; }).length;
+            var winRate = closedOrders.length > 0 ? (wins / closedOrders.length * 100).toFixed(1) : '0.0';
+            var totalClass = totalPnl >= 0 ? 'pnl-positive' : 'pnl-negative';
+            var totalSign = totalPnl >= 0 ? '+' : '';
+
+            tbody.innerHTML += '<tr style="background:var(--bg-tertiary);font-weight:700;border-top:2px solid var(--border-color);">' +
+                '<td colspan="4" style="text-align:right;">TOTAL (' + closedOrders.length + ' closed trades)</td>' +
+                '<td></td><td></td>' +
+                '<td class="' + totalClass + '" style="font-size:1rem;">' + totalSign + '\u20B9' + totalPnl.toFixed(2) + '</td>' +
+                '<td>' + wins + 'W / ' + losses + 'L</td>' +
+                '<td>Win Rate: ' + winRate + '%</td>' +
+                '<td></td></tr>';
+        }
+
+        function renderPagination() {
+            var totalPages = Math.max(1, Math.ceil(totalOrders / pageSize));
+            var start = totalOrders > 0 ? (currentPage - 1) * pageSize + 1 : 0;
+            var end = Math.min(currentPage * pageSize, totalOrders);
+
+            document.getElementById('ordPaginationInfo').textContent = 'Showing ' + start + '-' + end + ' of ' + totalOrders + ' orders';
+
+            var controls = document.getElementById('ordPaginationControls');
+            var html = '<button class="page-btn" onclick="OrdersTab.goToPage(' + (currentPage - 1) + ')" ' + (currentPage <= 1 ? 'disabled' : '') + '>&laquo;</button>';
+            for (var i = 1; i <= totalPages && i <= 7; i++) {
+                html += '<button class="page-btn ' + (i === currentPage ? 'active' : '') + '" onclick="OrdersTab.goToPage(' + i + ')">' + i + '</button>';
+            }
+            if (totalPages > 7) {
+                html += '<button class="page-btn" disabled>...</button>';
+                html += '<button class="page-btn ' + (totalPages === currentPage ? 'active' : '') + '" onclick="OrdersTab.goToPage(' + totalPages + ')">' + totalPages + '</button>';
+            }
+            html += '<button class="page-btn" onclick="OrdersTab.goToPage(' + (currentPage + 1) + ')" ' + (currentPage >= totalPages ? 'disabled' : '') + '>&raquo;</button>';
+            controls.innerHTML = html;
+        }
+
+        function goToPage(page) {
+            if (page < 1) return;
+            currentPage = page;
+            fetchOrders();
+        }
+
+        function exportCSV() {
+            var params = new URLSearchParams();
+            var from = document.getElementById('ordFilterFrom').value;
+            var to = document.getElementById('ordFilterTo').value;
+            var index = document.getElementById('ordFilterIndex').value;
+            if (from) params.set('from', from);
+            if (to) params.set('to', to);
+            if (index) params.set('index', index);
+
+            fetch('/api/orders/export?' + params.toString())
+                .then(function(r){ return r.blob(); })
+                .then(function(blob){
+                    var url = URL.createObjectURL(blob);
+                    var a = document.createElement('a');
+                    a.href = url;
+                    a.download = 'orders_' + from + '_' + to + '.csv';
+                    a.click();
+                    URL.revokeObjectURL(url);
+                })
+                .catch(function(err){ console.error('Error exporting CSV:', err); });
+        }
+
+        return {
+            init: init,
+            fetch: fetchOrders,
+            applyFilters: applyFilters,
+            togglePaperLive: togglePaperLive,
+            goToPage: goToPage,
+            exportCSV: exportCSV
+        };
+    })();
+
+    /* ═══════════════════════════════════════════════════════════════════
+       TAB 2: SIGNAL HISTORY
+       ═══════════════════════════════════════════════════════════════════ */
+    var SignalsTab = (function() {
+        var currentPage = 1;
+        var pageSize = 25;
+        var totalSignals = 0;
+
+        function init() {
+            var today = new Date();
+            var monthAgo = new Date(today);
+            monthAgo.setDate(monthAgo.getDate() - 30);
+            document.getElementById('sigFilterTo').value = today.toISOString().split('T')[0];
+            document.getElementById('sigFilterFrom').value = monthAgo.toISOString().split('T')[0];
+        }
+
+        function esc(s) { var d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+
+        function getFilterParams() {
+            var params = new URLSearchParams();
+            var from = document.getElementById('sigFilterFrom').value;
+            var to = document.getElementById('sigFilterTo').value;
+            var index = document.getElementById('sigFilterIndex').value;
+            var direction = document.getElementById('sigFilterDirection').value;
+            var path = document.getElementById('sigFilterPath').value;
+            var status = document.getElementById('sigFilterStatus').value;
+            if (from) params.set('from', from);
+            if (to) params.set('to', to);
+            if (index) params.set('index', index);
+            if (direction) params.set('direction', direction);
+            if (path) params.set('path', path);
+            if (status) params.set('status', status);
+            return params;
+        }
+
+        function applyFilters() {
+            currentPage = 1;
+            fetchSignals();
+        }
+
+        function fetchSignals() {
+            var params = getFilterParams();
+            params.set('limit', pageSize);
+            params.set('offset', (currentPage - 1) * pageSize);
+
+            fetch('/api/signals/history?' + params.toString())
+                .then(function(r){ return r.json(); })
+                .then(function(data){
+                    totalSignals = data.total || 0;
+                    renderSignals(data.signals || []);
+                    renderPagination();
+                    updateStats(data.signals || [], totalSignals);
+                })
+                .catch(function(err){
+                    console.error('Error fetching signals:', err);
+                    renderSignals([]);
+                    totalSignals = 0;
+                    renderPagination();
+                });
+        }
+
+        function updateStats(signals, total) {
+            document.getElementById('sigStatTotal').textContent = total;
+            var executed = 0, skipped = 0, expired = 0;
+            signals.forEach(function(s) {
+                if (s.was_executed) executed++;
+                else if (s.was_skipped) skipped++;
+                else expired++;
+            });
+            document.getElementById('sigStatExecuted').textContent = executed;
+            document.getElementById('sigStatSkipped').textContent = skipped;
+            document.getElementById('sigStatExpired').textContent = expired;
+        }
+
+        function renderSignals(signals) {
+            var tbody = document.getElementById('signalsBody');
+            var emptyState = document.getElementById('sigEmptyState');
+
+            if (!signals.length) {
+                tbody.innerHTML = '';
+                emptyState.style.display = 'block';
+                return;
+            }
+
+            emptyState.style.display = 'none';
+            tbody.innerHTML = signals.map(function(s) {
+                var dirClass = (s.direction || '').toUpperCase() === 'BUY' ? 'badge-buy' : 'badge-sell';
+                var dirText = esc(s.direction || '--');
+                var pathText = esc(s.signal_path || '--');
+                var pathClass = '';
+                if (s.signal_path && s.signal_path.indexOf('ICT') >= 0) pathClass = 'badge-ict';
+                else if (s.signal_path && s.signal_path.indexOf('UT') >= 0) pathClass = 'badge-utbot';
+
+                var statusText = 'Expired';
+                var statusClass = 'badge-expired';
+                if (s.was_executed) { statusText = 'Executed'; statusClass = 'badge-executed'; }
+                else if (s.was_skipped) { statusText = 'Skipped'; statusClass = 'badge-skipped'; }
+
+                var resultText = s.result || '--';
+                var resultClass = '';
+                if (s.result === 'TP HIT') resultClass = 'badge-executed';
+                else if (s.result === 'SL HIT') resultClass = 'badge-expired';
+
+                var pts = s.result_points;
+                var ptsText = pts != null ? (pts >= 0 ? '+' : '') + pts.toFixed(2) : '--';
+                var ptsClass = pts != null ? (pts >= 0 ? 'pnl-positive' : 'pnl-negative') : '';
+
+                var entry = s.entry_price != null ? '\u20B9' + s.entry_price.toFixed(2) : '--';
+                var sl = s.sl_price != null ? '\u20B9' + s.sl_price.toFixed(2) : '--';
+                var tp = s.tp_price != null ? '\u20B9' + s.tp_price.toFixed(2) : '--';
+                var rr = s.rr != null ? '1:' + s.rr.toFixed(1) : '--';
+
+                var conf = s.confluence_score || 0;
+                var confPct = Math.min(conf, 100);
+                var fillColor = conf >= 65 ? 'var(--green)' : (conf >= 50 ? 'var(--yellow)' : 'var(--red)');
+
+                var time = '--';
+                try { var d = new Date(s.timestamp); time = d.toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }); } catch(e) {}
+
+                return '<tr>' +
+                    '<td>' + time + '</td>' +
+                    '<td>' + esc(s.index_name || '--') + '</td>' +
+                    '<td><span class="badge ' + dirClass + '">' + dirText + '</span></td>' +
+                    '<td>' + entry + '</td>' +
+                    '<td style="color:var(--red)">' + sl + '</td>' +
+                    '<td style="color:var(--green)">' + tp + '</td>' +
+                    '<td>' + rr + '</td>' +
+                    '<td><span class="badge ' + resultClass + '">' + esc(resultText) + '</span></td>' +
+                    '<td class="' + ptsClass + '">' + ptsText + '</td>' +
+                    '<td><span class="badge ' + pathClass + '">' + pathText + '</span></td>' +
+                    '<td><div class="confluence-bar"><div class="fill" style="width:' + confPct + '%;background:' + fillColor + '"></div></div>' + conf.toFixed(1) + '</td>' +
+                    '<td>' + (s.factor_count || 0) + '</td>' +
+                    '<td><span class="badge ' + statusClass + '">' + statusText + '</span></td>' +
+                '</tr>';
+            }).join('');
+        }
+
+        function renderPagination() {
+            var totalPages = Math.max(1, Math.ceil(totalSignals / pageSize));
+            var start = totalSignals > 0 ? (currentPage - 1) * pageSize + 1 : 0;
+            var end = Math.min(currentPage * pageSize, totalSignals);
+
+            document.getElementById('sigPaginationInfo').textContent = 'Showing ' + start + '-' + end + ' of ' + totalSignals + ' signals';
+
+            var controls = document.getElementById('sigPaginationControls');
+            var html = '<button class="page-btn" onclick="SignalsTab.goToPage(' + (currentPage - 1) + ')" ' + (currentPage <= 1 ? 'disabled' : '') + '>&laquo;</button>';
+            for (var i = 1; i <= totalPages && i <= 7; i++) {
+                html += '<button class="page-btn ' + (i === currentPage ? 'active' : '') + '" onclick="SignalsTab.goToPage(' + i + ')">' + i + '</button>';
+            }
+            if (totalPages > 7) {
+                html += '<button class="page-btn" disabled>...</button>';
+                html += '<button class="page-btn ' + (totalPages === currentPage ? 'active' : '') + '" onclick="SignalsTab.goToPage(' + totalPages + ')">' + totalPages + '</button>';
+            }
+            html += '<button class="page-btn" onclick="SignalsTab.goToPage(' + (currentPage + 1) + ')" ' + (currentPage >= totalPages ? 'disabled' : '') + '>&raquo;</button>';
+            controls.innerHTML = html;
+        }
+
+        function goToPage(page) {
+            if (page < 1) return;
+            currentPage = page;
+            fetchSignals();
+        }
+
+        function exportCSV() {
+            var params = getFilterParams();
+            fetch('/api/signals/history/export?' + params.toString())
+                .then(function(r){ return r.blob(); })
+                .then(function(blob){
+                    var url = URL.createObjectURL(blob);
+                    var a = document.createElement('a');
+                    a.href = url;
+                    var from = document.getElementById('sigFilterFrom').value;
+                    var to = document.getElementById('sigFilterTo').value;
+                    a.download = 'signals_' + from + '_' + to + '.csv';
+                    a.click();
+                    URL.revokeObjectURL(url);
+                })
+                .catch(function(err){ console.error('Error exporting CSV:', err); });
+        }
+
+        return {
+            init: init,
+            fetch: fetchSignals,
+            applyFilters: applyFilters,
+            goToPage: goToPage,
+            exportCSV: exportCSV
+        };
+    })();
+
+    /* ═══════════════════════════════════════════════════════════════════
+       TAB 3: PERFORMANCE
+       ═══════════════════════════════════════════════════════════════════ */
+    var PerfTab = (function() {
+        var currentMode = 'live';
+
+        function formatCurrency(n) {
+            var sign = n >= 0 ? '+' : '';
+            return sign + '\u20B9' + Math.abs(n).toLocaleString('en-IN');
+        }
+
+        function setMode(mode) {
+            currentMode = mode;
+            document.getElementById('perfBtnLive').className = 'mode-btn' + (mode === 'live' ? ' active' : '');
+            document.getElementById('perfBtnPaper').className = 'mode-btn' + (mode === 'paper' ? ' active' : '');
+            fetchPerformance();
+            fetchDailyPnl();
+        }
+
+        function fetchPerformance() {
+            fetch('/api/performance?mode=' + currentMode)
+                .then(function(r){ return r.json(); })
+                .then(function(data){
+                    renderStats(data);
+                    renderBestWorst(data.best_trades || [], data.worst_trades || []);
+                    renderIndexBreakdown(data.index_breakdown || []);
+                })
+                .catch(function(err){
+                    console.error('Error fetching performance:', err);
+                    renderStats({});
+                    renderBestWorst([], []);
+                    renderIndexBreakdown([]);
+                });
+        }
+
+        function renderStats(data) {
+            var pnlEl = document.getElementById('perfStatPnl');
+            var pnl = data.total_pnl || 0;
+            pnlEl.textContent = formatCurrency(pnl);
+            pnlEl.className = 'perf-stat-value ' + (pnl >= 0 ? 'positive' : 'negative');
+            document.getElementById('perfStatPnlSub').textContent = data.today_pnl != null ? 'Today: ' + formatCurrency(data.today_pnl) : '';
+
+            var wr = data.win_rate || 0;
+            var wrEl = document.getElementById('perfStatWinRate');
+            wrEl.textContent = wr.toFixed(1) + '%';
+            wrEl.className = 'perf-stat-value ' + (wr >= 50 ? 'positive' : 'negative');
+            document.getElementById('perfStatWinRateSub').textContent = (data.wins || 0) + 'W / ' + (data.losses || 0) + 'L';
+
+            document.getElementById('perfStatTrades').textContent = data.total_trades || 0;
+            document.getElementById('perfStatTradesSub').textContent = data.today_trades != null ? 'Today: ' + data.today_trades : '';
+
+            var rr = data.avg_rr || 0;
+            document.getElementById('perfStatRR').textContent = '1:' + rr.toFixed(1);
+            document.getElementById('perfStatRRSub').textContent = data.best_rr != null ? 'Best: 1:' + data.best_rr.toFixed(1) : '';
+        }
+
+        function fetchDailyPnl() {
+            fetch('/api/performance/daily?mode=' + currentMode + '&days=30')
+                .then(function(r){ return r.json(); })
+                .then(function(data){ renderDailyChart(data.daily || []); })
+                .catch(function(err){
+                    console.error('Error fetching daily P&L:', err);
+                    renderDailyChart([]);
+                });
+        }
+
+        function renderDailyChart(days) {
+            var chart = document.getElementById('perfDailyChart');
+            var labels = document.getElementById('perfDailyChartLabels');
+
+            if (!days.length) {
+                chart.innerHTML = '<div style="width:100%;text-align:center;color:var(--text-muted);align-self:center;">No data for this period</div>';
+                labels.innerHTML = '';
+                return;
+            }
+
+            var maxAbs = Math.max.apply(null, days.map(function(d){ return Math.abs(d.pnl); }).concat([1]));
+            var halfHeight = 90;
+            var html = '';
+            var labelHtml = '';
+
+            days.forEach(function(day) {
+                var pct = (Math.abs(day.pnl) / maxAbs) * halfHeight;
+                var isPos = day.pnl >= 0;
+                var barColor = isPos ? 'positive' : 'negative';
+                var displayDate = new Date(day.date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
+
+                if (isPos) {
+                    html += '<div class="bar-group" title="' + displayDate + ': ' + formatCurrency(day.pnl) + '">' +
+                        '<div style="flex:1;"></div>' +
+                        '<div class="bar-value">' + formatCurrency(day.pnl) + '</div>' +
+                        '<div class="bar ' + barColor + '" style="height:' + Math.max(pct, 2) + 'px;"></div>' +
+                        '<div style="height:' + halfHeight + 'px;"></div>' +
+                    '</div>';
+                } else {
+                    html += '<div class="bar-group" title="' + displayDate + ': ' + formatCurrency(day.pnl) + '">' +
+                        '<div style="flex:1;"></div>' +
+                        '<div style="height:' + halfHeight + 'px;"></div>' +
+                        '<div class="bar ' + barColor + '" style="height:' + Math.max(pct, 2) + 'px;"></div>' +
+                        '<div class="bar-value">' + formatCurrency(day.pnl) + '</div>' +
+                    '</div>';
+                }
+                labelHtml += '<span>' + displayDate + '</span>';
+            });
+
+            chart.innerHTML = html + '<div class="zero-line" style="top:50%;"></div>';
+            labels.innerHTML = labelHtml;
+        }
+
+        function renderBestWorst(best, worst) {
+            var tbody = document.getElementById('perfBestWorstBody');
+            var empty = document.getElementById('perfBwEmpty');
+            var rows = [];
+            (best || []).slice(0, 3).forEach(function(t){ rows.push(Object.assign({}, t, {type: 'best'})); });
+            (worst || []).slice(0, 3).forEach(function(t){ rows.push(Object.assign({}, t, {type: 'worst'})); });
+
+            if (!rows.length) { tbody.innerHTML = ''; empty.style.display = 'block'; return; }
+
+            empty.style.display = 'none';
+            tbody.innerHTML = rows.map(function(t) {
+                var pnlClass = t.pnl >= 0 ? 'pnl-positive' : 'pnl-negative';
+                var badgeClass = t.type === 'best' ? 'badge-best' : 'badge-worst';
+                var date = t.timestamp ? new Date(t.timestamp).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }) : '--';
+                return '<tr>' +
+                    '<td><span class="badge ' + badgeClass + '">' + (t.type === 'best' ? 'Best' : 'Worst') + '</span></td>' +
+                    '<td>' + (t.index || '--') + '</td>' +
+                    '<td>' + (t.strike || '--') + '</td>' +
+                    '<td class="' + pnlClass + '">' + formatCurrency(t.pnl || 0) + '</td>' +
+                    '<td>' + date + '</td>' +
+                '</tr>';
+            }).join('');
+        }
+
+        function renderIndexBreakdown(breakdown) {
+            var tbody = document.getElementById('perfIndexBreakdownBody');
+            var empty = document.getElementById('perfIbEmpty');
+
+            if (!breakdown.length) { tbody.innerHTML = ''; empty.style.display = 'block'; return; }
+
+            empty.style.display = 'none';
+            tbody.innerHTML = breakdown.map(function(idx) {
+                var pnlClass = idx.pnl >= 0 ? 'pnl-positive' : 'pnl-negative';
+                var wr = idx.total > 0 ? ((idx.wins / idx.total) * 100).toFixed(1) : '0.0';
+                return '<tr>' +
+                    '<td style="font-weight:600;">' + idx.index + '</td>' +
+                    '<td>' + idx.total + '</td>' +
+                    '<td>' + wr + '%</td>' +
+                    '<td class="' + pnlClass + '">' + formatCurrency(idx.pnl || 0) + '</td>' +
+                '</tr>';
+            }).join('');
+        }
+
+        return {
+            setMode: setMode,
+            fetch: fetchPerformance,
+            fetchDaily: fetchDailyPnl
+        };
+    })();
+    </script>
+</body>
+</html>
