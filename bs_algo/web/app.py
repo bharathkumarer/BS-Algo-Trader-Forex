@@ -19,6 +19,8 @@ from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
+from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.responses import RedirectResponse as StarletteRedirect
 
 from bs_algo.config.settings_manager import SettingsManager
 from bs_algo.config.account_manager import AccountManager
@@ -313,6 +315,29 @@ def create_app(state: AppState = None) -> FastAPI:
     """Build and return the FastAPI application."""
 
     app = FastAPI(title="BS Algo Trader", version="1.0.0")
+
+    # -- Auth redirect middleware ------------------------------------------
+
+    class AuthRedirectMiddleware(BaseHTTPMiddleware):
+        async def dispatch(self, request, call_next):
+            from bs_algo.licensing.license_gate import license_gate
+            path = request.url.path
+
+            # Skip auth check for these paths
+            skip_paths = ["/activation", "/api/auth/", "/static/", "/ws", "/favicon.ico"]
+            if any(path.startswith(p) for p in skip_paths):
+                return await call_next(request)
+
+            if not license_gate.logged_in:
+                # API endpoints return 401
+                if path.startswith("/api/"):
+                    return JSONResponse({"detail": "Not authenticated"}, status_code=401)
+                # Page routes redirect to activation
+                return StarletteRedirect(url="/activation", status_code=302)
+
+            return await call_next(request)
+
+    app.add_middleware(AuthRedirectMiddleware)
 
     # Shared state
     if state is None:
