@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pricing Plans - BS Algo Trader</title>
+    <style>
+        /* ───────────────────────── CSS Variables ───────────────────────── */
+        :root {
+            --bg-primary: #F4F5FA;
+            --bg-secondary: #F4F5FA;
+            --bg-tertiary: #EEF0F6;
+            --bg-sidebar: #FFFFFF;
+            --bg-card: #FFFFFF;
+            --bg-hover: #EEF0F6;
+            --bg-active: rgba(0,120,180,0.10);
+            --text-primary: #1A1D2E;
+            --text-secondary: #8B90A8;
+            --text-muted: #8B90A8;
+            --border-color: #D8DCE8;
+            --accent: #6B4FE0;
+            --accent-light: rgba(107,79,224,0.10);
+            --green: #00874E;
+            --green-bg: rgba(0,135,78,0.10);
+            --red: #C4305A;
+            --red-bg: rgba(196,48,90,0.10);
+            --yellow: #9A6800;
+            --yellow-bg: rgba(154,104,0,0.10);
+            --cyan: #0078B4;
+            --shadow-sm: 0 1px 3px rgba(26,29,46,0.06);
+            --shadow-md: 0 4px 12px rgba(26,29,46,0.10);
+            --radius: 8px;
+            --radius-sm: 4px;
+            --sidebar-width: 220px;
+        }
+
+        [data-theme="dark"] {
+            --bg-primary: #0A0E1A;
+            --bg-secondary: #0A0E1A;
+            --bg-tertiary: #181E35;
+            --bg-sidebar: #12172B;
+            --bg-card: #12172B;
+            --bg-hover: #181E35;
+            --bg-active: rgba(0,212,255,0.12);
+            --text-primary: #E4E7F1;
+            --text-secondary: #5A6080;
+            --text-muted: #5A6080;
+            --border-color: #232940;
+            --accent: #7C5CFC;
+            --accent-light: rgba(124,92,252,0.12);
+            --green: #00E89D;
+            --green-bg: rgba(0,232,157,0.12);
+            --red: #FF5C8A;
+            --red-bg: rgba(255,92,138,0.12);
+            --yellow: #FFAA2E;
+            --yellow-bg: rgba(255,170,46,0.12);
+            --cyan: #00D4FF;
+            --shadow-sm: 0 1px 3px rgba(0,0,0,0.3);
+            --shadow-md: 0 4px 12px rgba(0,0,0,0.4);
+        }
+
+        /* ───────────────────────── Reset / Base ───────────────────────── */
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: var(--bg-secondary);
+            color: var(--text-primary);
+            display: flex;
+            min-height: 100vh;
+        }
+
+        /* ───────────────────────── Sidebar ───────────────────────── */
+        .sidebar { width: var(--sidebar-width); background: var(--bg-sidebar); border-right: 1px solid var(--border-color); display: flex; flex-direction: column; position: fixed; top: 0; left: 0; bottom: 0; z-index: 100; }
+        .sidebar-logo { padding: 20px 16px; font-weight: 700; font-size: 16px; color: var(--accent); border-bottom: 1px solid var(--border-color); display: flex; align-items: center; gap: 8px; }
+        .sidebar-logo .dot { width: 8px; height: 8px; background: var(--green); border-radius: 50%; display: inline-block; }
+        .sidebar-nav { flex: 1; padding: 8px 0; }
+        .nav-item { display: flex; align-items: center; gap: 10px; padding: 10px 16px; color: var(--text-secondary); text-decoration: none; font-size: 13px; border-left: 3px solid transparent; transition: all 0.15s; }
+        .nav-item:hover { background: var(--bg-hover); color: var(--text-primary); }
+        .nav-item.active { background: var(--bg-active); color: var(--accent); border-left-color: var(--accent); font-weight: 600; }
+        .nav-item .icon { width: 18px; text-align: center; font-size: 14px; }
+        .sidebar-footer { padding: 12px 16px; border-top: 1px solid var(--border-color); }
+        .sidebar-status { font-size: 11px; color: var(--text-muted); display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+        .status-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--text-muted); }
+        .status-dot.connected { background: var(--green); }
+        .status-dot.disconnected { background: var(--red); }
+        .theme-toggle { display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: var(--text-muted); cursor: pointer; padding: 6px 0; }
+        .theme-toggle-switch { width: 36px; height: 20px; background: var(--border-color); border-radius: 10px; position: relative; transition: background 0.2s; }
+        .theme-toggle-switch::after { content: ''; width: 16px; height: 16px; background: white; border-radius: 50%; position: absolute; top: 2px; left: 2px; transition: transform 0.2s; }
+        [data-theme="dark"] .theme-toggle-switch { background: var(--accent); }
+        [data-theme="dark"] .theme-toggle-switch::after { transform: translateX(16px); }
+
+        .mode-badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 12px; font-size: 11px; font-weight: 600; margin-bottom: 8px; }
+        .mode-badge.paper { background: var(--yellow-bg, #fffbeb); color: var(--yellow, #d97706); border: 1px solid var(--yellow, #d97706); }
+        .mode-badge.live { background: var(--green-bg, #ecfdf5); color: var(--green, #0d9f6e); border: 1px solid var(--green, #0d9f6e); }
+        .mode-badge .mode-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+
+        /* ───────────────────────── Main content ───────────────────────── */
+        .main { margin-left: var(--sidebar-width); flex: 1; padding: 24px; min-height: 100vh; }
+        .page-header { margin-bottom: 8px; }
+        .page-header h1 { font-size: 22px; font-weight: 700; color: var(--text-primary); }
+        .page-subtitle { font-size: 14px; color: var(--text-secondary); margin-bottom: 28px; }
+
+        /* ───────────────────────── Pricing Grid ───────────────────────── */
+        .pricing-grid {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            gap: 16px;
+            align-items: start;
+        }
+
+        .plan-card {
+            background: var(--bg-card);
+            border: 2px solid var(--border-color);
+            border-radius: var(--radius);
+            box-shadow: var(--shadow-sm);
+            padding: 24px 20px;
+            display: flex;
+            flex-direction: column;
+            transition: border-color 0.2s, box-shadow 0.2s;
+            position: relative;
+        }
+
+        .plan-card:hover {
+            box-shadow: var(--shadow-md);
+        }
+
+        .plan-card.current {
+            border-color: var(--accent);
+            box-shadow: 0 0 0 1px var(--accent), var(--shadow-md);
+        }
+
+        .plan-card.current::before {
+            content: 'Current Plan';
+            position: absolute;
+            top: -11px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: var(--accent);
+            color: white;
+            font-size: 10px;
+            font-weight: 700;
+            padding: 2px 12px;
+            border-radius: 10px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            white-space: nowrap;
+        }
+
+        .plan-name {
+            font-size: 16px;
+            font-weight: 700;
+            color: var(--text-primary);
+            margin-bottom: 6px;
+        }
+
+        .plan-price {
+            font-size: 26px;
+            font-weight: 800;
+            color: var(--accent);
+            margin-bottom: 4px;
+        }
+
+        .plan-price .currency { font-size: 16px; font-weight: 600; vertical-align: top; }
+        .plan-price .period { font-size: 13px; font-weight: 400; color: var(--text-muted); }
+
+        .plan-features {
+            list-style: none;
+            margin: 16px 0 20px;
+            flex: 1;
+        }
+
+        .plan-features li {
+            font-size: 13px;
+            padding: 5px 0;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            color: var(--text-primary);
+        }
+
+        .plan-features li .feat-icon {
+            width: 16px;
+            height: 16px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 12px;
+            flex-shrink: 0;
+        }
+
+        .feat-yes { color: var(--green); }
+        .feat-no { color: var(--red); opacity: 0.5; }
+
+        .plan-btn {
+            width: 100%;
+            padding: 10px 16px;
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-sm);
+            background: var(--bg-card);
+            color: var(--text-primary);
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.15s;
+            text-align: center;
+            position: relative;
+        }
+
+        .plan-btn:hover { background: var(--bg-hover); }
+
+        .plan-btn.btn-primary {
+            background: var(--accent);
+            color: white;
+            border-color: var(--accent);
+        }
+
+        .plan-btn.btn-primary:hover { opacity: 0.9; }
+
+        .plan-btn.btn-current {
+            background: var(--accent-light);
+            color: var(--accent);
+            border-color: var(--accent);
+            cursor: default;
+        }
+
+        .plan-btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        /* Tooltip for Coming Soon */
+        .plan-btn[data-tooltip]:hover::after {
+            content: attr(data-tooltip);
+            position: absolute;
+            bottom: calc(100% + 6px);
+            left: 50%;
+            transform: translateX(-50%);
+            background: var(--text-primary);
+            color: var(--bg-card);
+            font-size: 11px;
+            font-weight: 500;
+            padding: 4px 10px;
+            border-radius: var(--radius-sm);
+            white-space: nowrap;
+            pointer-events: none;
+            z-index: 10;
+        }
+
+        .plan-btn[data-tooltip]:hover::before {
+            content: '';
+            position: absolute;
+            bottom: calc(100% + 2px);
+            left: 50%;
+            transform: translateX(-50%);
+            border: 4px solid transparent;
+            border-top-color: var(--text-primary);
+            pointer-events: none;
+            z-index: 10;
+        }
+
+        /* ───────────────────────── Responsive ───────────────────────── */
+        @media (max-width: 1200px) {
+            .pricing-grid { grid-template-columns: repeat(3, 1fr); }
+        }
+
+        @media (max-width: 800px) {
+            .pricing-grid { grid-template-columns: repeat(2, 1fr); }
+        }
+
+        @media (max-width: 500px) {
+            .pricing-grid { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+    <!-- Sidebar (NEW 5-item navigation) -->
+    <nav class="sidebar">
+        <div class="sidebar-logo">
+            <span class="dot"></span> BS Algo Trader
+        </div>
+        <div id="planBadge" style="padding:4px 16px;display:none;">
+            <span id="planBadgeText" style="display:inline-block;padding:3px 10px;border-radius:10px;font-size:11px;font-weight:600;background:var(--accent-light);color:var(--accent);"></span>
+        </div>
+        <div class="sidebar-nav">
+            <a href="/" class="nav-item">
+                <span class="icon">&#9707;</span> Dashboard
+            </a>
+            <a href="/orders" class="nav-item">
+                <span class="icon">&#9783;</span> Orders
+            </a>
+            <a href="/settings" class="nav-item">
+                <span class="icon">&#9881;</span> Settings
+            </a>
+            <a href="/pricing" class="nav-item active">
+                <span class="icon">&#9670;</span> Pricing
+            </a>
+        </div>
+        <div class="sidebar-footer">
+            <div class="sidebar-status">
+                <span class="status-dot" id="brokerStatus"></span>
+                <span id="brokerStatusText">AngelOne: Not Connected</span>
+            </div>
+            <div class="theme-toggle" onclick="toggleTheme()">
+                <span id="themeLabel">Light Mode</span>
+                <div class="theme-toggle-switch"></div>
+            </div>
+            <div style="padding:6px 0;">
+                <a href="#" onclick="logout()" style="font-size:12px;color:var(--text-muted);text-decoration:none;">Logout</a>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Content -->
+    <main class="main">
+        <div class="page-header">
+            <h1>Pricing Plans</h1>
+        </div>
+        <p class="page-subtitle">Choose the plan that's right for your trading needs</p>
+
+        <div class="pricing-grid" id="pricingGrid">
+            <!-- Cards rendered by JS -->
+        </div>
+    </main>
+
+<script>
+(function(){
+    /* ─── Theme ─── */
+    var saved = localStorage.getItem('theme') || 'light';
+    document.documentElement.setAttribute('data-theme', saved);
+    updateThemeLabel();
+
+    function updateThemeLabel() {
+        var t = document.documentElement.getAttribute('data-theme');
+        var lbl = document.getElementById('themeLabel');
+        if(lbl) lbl.textContent = (t === 'dark') ? 'Dark Mode' : 'Light Mode';
+    }
+
+    window.toggleTheme = function() {
+        var curr = document.documentElement.getAttribute('data-theme');
+        var next = (curr === 'dark') ? 'light' : 'dark';
+        document.documentElement.setAttribute('data-theme', next);
+        localStorage.setItem('theme', next);
+        updateThemeLabel();
+    };
+
+    /* ─── Plans Data ─── */
+    var plans = [
+        {
+            id: 'free',
+            name: 'Free',
+            price: 0,
+            priceLabel: '0',
+            features: [
+                { text: 'All indices (paper only)', yes: true },
+                { text: 'Live trading', yes: false },
+                { text: '2 devices', yes: true },
+                { text: 'Premium support', yes: false }
+            ]
+        },
+        {
+            id: 'basic',
+            name: 'Basic',
+            price: 499,
+            priceLabel: '499',
+            features: [
+                { text: '1 index', yes: true },
+                { text: 'Live trading', yes: true },
+                { text: '2 devices', yes: true },
+                { text: 'Premium support', yes: false }
+            ]
+        },
+        {
+            id: 'essential',
+            name: 'Essential',
+            price: 999,
+            priceLabel: '999',
+            features: [
+                { text: '2 indices', yes: true },
+                { text: 'Live trading', yes: true },
+                { text: '2 devices', yes: true },
+                { text: 'Premium support', yes: false }
+            ]
+        },
+        {
+            id: 'pro',
+            name: 'Pro',
+            price: 1999,
+            priceLabel: '1,999',
+            features: [
+                { text: '3 indices', yes: true },
+                { text: 'Live trading', yes: true },
+                { text: '2 devices', yes: true },
+                { text: 'Premium support', yes: true }
+            ]
+        },
+        {
+            id: 'ultimate',
+            name: 'Ultimate',
+            price: 2999,
+            priceLabel: '2,999',
+            features: [
+                { text: 'All indices', yes: true },
+                { text: 'Live trading', yes: true },
+                { text: '2 devices', yes: true },
+                { text: 'Premium support', yes: true }
+            ]
+        }
+    ];
+
+    /* ─── Render Cards ─── */
+    function renderCards(currentPlan) {
+        var grid = document.getElementById('pricingGrid');
+        grid.innerHTML = '';
+        var currentId = (currentPlan || 'free').toLowerCase();
+
+        plans.forEach(function(plan) {
+            var isCurrent = (plan.id === currentId);
+            var card = document.createElement('div');
+            card.className = 'plan-card' + (isCurrent ? ' current' : '');
+
+            var featHtml = '';
+            plan.features.forEach(function(f) {
+                var iconClass = f.yes ? 'feat-yes' : 'feat-no';
+                var iconChar = f.yes ? '&#10003;' : '&#10007;';
+                featHtml += '<li><span class="feat-icon ' + iconClass + '">' + iconChar + '</span>' + f.text + '</li>';
+            });
+
+            var btnHtml;
+            if (isCurrent) {
+                btnHtml = '<button class="plan-btn btn-current" disabled>Current Plan</button>';
+            } else {
+                btnHtml = '<button class="plan-btn btn-primary" disabled data-tooltip="Coming Soon — Razorpay integration pending">Upgrade</button>';
+            }
+
+            card.innerHTML =
+                '<div class="plan-name">' + plan.name + '</div>' +
+                '<div class="plan-price"><span class="currency">&#8377;</span>' + plan.priceLabel + '<span class="period">/mo</span></div>' +
+                '<ul class="plan-features">' + featHtml + '</ul>' +
+                btnHtml;
+
+            grid.appendChild(card);
+        });
+    }
+
+    /* ─── Init: fetch current plan ─── */
+    renderCards('free'); // default render
+
+    fetch('/api/auth/status').then(function(r){ return r.json(); }).then(function(d){
+        if(d.logged_in && d.plan){
+            var badge = document.getElementById('planBadge');
+            var text = document.getElementById('planBadgeText');
+            if(badge && text){ text.textContent = d.plan; badge.style.display = 'block'; }
+            renderCards(d.plan);
+        }
+        if(d.role === 'admin' || d.role === 'super_admin') {
+            var nav = document.querySelector('.sidebar-nav');
+            if(nav && !document.getElementById('adminNavLink')) {
+                var link = document.createElement('a');
+                link.id = 'adminNavLink';
+                link.href = '/admin';
+                link.className = 'nav-item';
+                link.innerHTML = '<span class="icon">&#9881;</span> Admin Panel';
+                nav.appendChild(link);
+            }
+        }
+    }).catch(function(){});
+
+    /* ─── Broker status ─── */
+    fetch('/api/status').then(function(r){ return r.json(); }).then(function(data){
+        var dot = document.getElementById('brokerStatus');
+        var txt = document.getElementById('brokerStatusText');
+        if(data.broker_connected) {
+            dot.className = 'status-dot connected';
+            txt.textContent = 'AngelOne: Connected';
+        } else {
+            dot.className = 'status-dot disconnected';
+            txt.textContent = 'AngelOne: Not Connected';
+        }
+    }).catch(function(){});
+
+    /* ─── Logout ─── */
+    window.logout = function() {
+        fetch('/api/auth/logout', {method:'POST'}).then(function(){
+            window.location.href = '/activation';
+        });
+    };
+})();
+</script>
+</body>
+</html>
