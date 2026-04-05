@@ -19,7 +19,7 @@ if errorlevel 1 (
 
 echo  Installing / updating dependencies...
 echo.
-pip install fastapi uvicorn pandas pandas_ta mibian smartapi-python pyotp cryptography websockets aiofiles jinja2 python-multipart --quiet
+pip install fastapi uvicorn pandas pandas-ta mibian smartapi-python pyotp cryptography websockets aiofiles jinja2 python-multipart
 echo  Dependencies ready.
 echo.
 echo  Starting server...
