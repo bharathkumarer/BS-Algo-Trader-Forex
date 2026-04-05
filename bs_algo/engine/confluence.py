@@ -152,18 +152,28 @@ class ConfluenceEngine:
             locked_sell_conf, locked_sell_factors, locked_sell_mom  – float64
             vol_score, ind_score, regime_score  – float64
         """
+        def _to_np(v):
+            """Ensure value is a numpy array."""
+            if hasattr(v, "values"):
+                return v.values
+            return np.asarray(v)
+
         n = len(indicators["close"])
-        close = indicators["close"]
-        open_ = indicators["open"]
-        high = indicators["high"]
-        low = indicators["low"]
-        volume = indicators["volume"]
+        close = _to_np(indicators["close"])
+        open_ = _to_np(indicators["open"])
+        high = _to_np(indicators["high"])
+        low = _to_np(indicators["low"])
+        volume = _to_np(indicators["volume"])
 
         # Key resolver: handles different naming conventions between engines
+        # Always returns numpy array (converts pandas Series if needed)
         def _get(d, *keys):
             for k in keys:
                 if k in d:
-                    return d[k]
+                    v = d[k]
+                    if hasattr(v, "values"):  # pandas Series → numpy
+                        return v.values
+                    return v
             return np.zeros(n)
 
         # Shorthand arrays
@@ -549,14 +559,22 @@ class ConfluenceEngine:
         )
 
         # --- UT BOT DIRECTIONAL FILTER (lines 568-570) ---
+        # UT Bot state can diverge from TradingView when Python only has ~5 days
+        # of history vs TradingView's full history. To avoid blocking all signals
+        # in this case, accept either UT Bot confirmation OR strong EMA50 direction.
         if self.ut_bot_as_filter:
+            ema_bear_confirm = (close < ema50) & ema50_falling  # EMA50 strongly bearish
+            ema_bull_confirm = (close > ema50) & ema50_rising   # EMA50 strongly bullish
+            ut_bull_ok = ut_bullish | ema_bull_confirm
+            ut_bear_ok = ut_bearish | ema_bear_confirm
+
             pre_buy, pre_sell = bool(buy_signal[L]), bool(sell_signal[L])
-            buy_signal = buy_signal & ut_bullish
-            sell_signal = sell_signal & ut_bearish
+            buy_signal = buy_signal & ut_bull_ok
+            sell_signal = sell_signal & ut_bear_ok
             if pre_buy and not buy_signal[L]:
-                _dbg.info(f"[FILTER] UT Bot filter killed BUY (ut_bullish={bool(ut_bullish[L])})")
+                _dbg.info(f"[FILTER] UT Bot filter killed BUY (ut_bullish={bool(ut_bullish[L])}, ema_bull={bool(ema_bull_confirm[L])}, close={float(close[L]):.2f}, trail={float(ut_trail_stop[L]):.2f})")
             if pre_sell and not sell_signal[L]:
-                _dbg.info(f"[FILTER] UT Bot filter killed SELL (ut_bearish={bool(ut_bearish[L])})")
+                _dbg.info(f"[FILTER] UT Bot filter killed SELL (ut_bearish={bool(ut_bearish[L])}, ema_bear={bool(ema_bear_confirm[L])}, close={float(close[L]):.2f}, trail={float(ut_trail_stop[L]):.2f})")
 
         # --- Trend alignment filter (lines 573-575) ---
         if self.require_trend_align:

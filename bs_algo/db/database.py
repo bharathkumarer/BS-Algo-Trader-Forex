@@ -1,13 +1,16 @@
 """
 SQLite database manager with schema versioning and migrations.
 """
+import logging
 import sqlite3
 import os
 import json
 from datetime import datetime
 from pathlib import Path
 
-CURRENT_SCHEMA_VERSION = 1
+logger = logging.getLogger("bs_algo.db")
+
+CURRENT_SCHEMA_VERSION = 2
 
 SCHEMA_V1 = """
 -- Schema version tracking
@@ -79,6 +82,14 @@ CREATE TABLE IF NOT EXISTS signals (
     signal_path TEXT,
     confluence_score REAL,
     factor_count INTEGER,
+    entry_price REAL,
+    sl_price REAL,
+    tp_price REAL,
+    close_price REAL,
+    rr REAL,
+    momentum REAL,
+    result TEXT,           -- 'TP HIT', 'SL HIT', or NULL (pending)
+    result_points REAL,
     was_executed INTEGER NOT NULL DEFAULT 0,
     was_skipped INTEGER NOT NULL DEFAULT 0,
     skip_reason TEXT,
@@ -158,9 +169,32 @@ class Database:
         current = cursor.fetchone()[0] or 0
 
         if current < CURRENT_SCHEMA_VERSION:
-            # Future migrations go here
-            # if current < 2: self._migrate_v2()
-            pass
+            if current < 2:
+                self._migrate_v2()
+
+    def _migrate_v2(self):
+        """Add price/result columns to signals table."""
+        new_columns = [
+            ("entry_price", "REAL"),
+            ("sl_price", "REAL"),
+            ("tp_price", "REAL"),
+            ("close_price", "REAL"),
+            ("rr", "REAL"),
+            ("momentum", "REAL"),
+            ("result", "TEXT"),       # 'TP HIT', 'SL HIT', or NULL (pending)
+            ("result_points", "REAL"),
+        ]
+        cursor = self.conn.cursor()
+        for col_name, col_type in new_columns:
+            try:
+                cursor.execute(f"ALTER TABLE signals ADD COLUMN {col_name} {col_type}")
+            except sqlite3.OperationalError:
+                pass  # column already exists
+        cursor.execute(
+            "INSERT INTO schema_version (version, applied_at) VALUES (?, ?)",
+            (2, datetime.now().isoformat()),
+        )
+        self.conn.commit()
 
     # ── Trade operations ──
 
@@ -279,6 +313,100 @@ class Database:
         )
         self.conn.commit()
         return cursor.lastrowid
+
+    def update_signal_result(self, signal_id: int, result: str, result_points: float, close_price: float = None):
+        """Update a signal row with its outcome (TP HIT / SL HIT)."""
+        self.conn.execute(
+            "UPDATE signals SET result = ?, result_points = ?, close_price = ? WHERE id = ?",
+            (result, round(result_points, 2), close_price, signal_id),
+        )
+        self.conn.commit()
+
+    def get_signals(
+        self,
+        date_from: str = None,
+        date_to: str = None,
+        index_name: str = None,
+        direction: str = None,
+        signal_path: str = None,
+        status: str = None,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> list:
+        """Return signals with optional filters and pagination."""
+        conditions = []
+        params = []
+
+        if date_from:
+            conditions.append("DATE(timestamp) >= ?")
+            params.append(date_from)
+        if date_to:
+            conditions.append("DATE(timestamp) <= ?")
+            params.append(date_to)
+        if index_name:
+            conditions.append("index_name = ?")
+            params.append(index_name)
+        if direction:
+            conditions.append("direction = ?")
+            params.append(direction)
+        if signal_path:
+            conditions.append("signal_path = ?")
+            params.append(signal_path)
+        if status == "executed":
+            conditions.append("was_executed = 1")
+        elif status == "skipped":
+            conditions.append("was_skipped = 1")
+        elif status == "expired":
+            conditions.append("was_executed = 0 AND was_skipped = 0")
+
+        where = f"WHERE {' AND '.join(conditions)}" if conditions else ""
+        cursor = self.conn.execute(
+            f"SELECT * FROM signals {where} ORDER BY timestamp DESC LIMIT ? OFFSET ?",
+            params + [limit, offset],
+        )
+        return [dict(row) for row in cursor.fetchall()]
+
+    def get_signals_count(
+        self,
+        date_from: str = None,
+        date_to: str = None,
+        index_name: str = None,
+        direction: str = None,
+        signal_path: str = None,
+        status: str = None,
+    ) -> int:
+        """Return total count of signals matching filters."""
+        conditions = []
+        params = []
+
+        if date_from:
+            conditions.append("DATE(timestamp) >= ?")
+            params.append(date_from)
+        if date_to:
+            conditions.append("DATE(timestamp) <= ?")
+            params.append(date_to)
+        if index_name:
+            conditions.append("index_name = ?")
+            params.append(index_name)
+        if direction:
+            conditions.append("direction = ?")
+            params.append(direction)
+        if signal_path:
+            conditions.append("signal_path = ?")
+            params.append(signal_path)
+        if status == "executed":
+            conditions.append("was_executed = 1")
+        elif status == "skipped":
+            conditions.append("was_skipped = 1")
+        elif status == "expired":
+            conditions.append("was_executed = 0 AND was_skipped = 0")
+
+        where = f"WHERE {' AND '.join(conditions)}" if conditions else ""
+        cursor = self.conn.execute(
+            f"SELECT COUNT(*) FROM signals {where}",
+            params,
+        )
+        return cursor.fetchone()[0]
 
     def get_todays_signals(self) -> list:
         """Return all signals logged today."""

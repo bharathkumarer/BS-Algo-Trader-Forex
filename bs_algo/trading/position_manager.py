@@ -31,8 +31,10 @@ class Position:
         delta: float = 0,
         theta: float = 0,
         is_paper: bool = False,
+        db_signal_id: int = None,
     ):
         self.trade_id = trade_id
+        self.db_signal_id = db_signal_id
         self.index_name = index_name
         self.strike = strike
         self.option_type = option_type
@@ -65,7 +67,11 @@ class Position:
     def update_ltp(self, ltp: float):
         """Update current LTP and recalculate P&L."""
         self.current_ltp = ltp
-        if self.direction == "BUY":
+        if self.is_paper:
+            # Paper mode: we always BUY the option (CE for bullish, PE for bearish).
+            # Profit when option price rises above entry_price.
+            self.unrealised_pnl = (ltp - self.entry_price) * self.quantity
+        elif self.direction == "BUY":
             self.unrealised_pnl = (ltp - self.entry_price) * self.quantity
         else:
             self.unrealised_pnl = (self.entry_price - ltp) * self.quantity
@@ -188,10 +194,33 @@ class PositionManager:
         return (self.wins_today / total * 100) if total > 0 else 0
 
     def get_day_summary(self) -> dict:
+        from bs_algo.trading.brokerage import calculate_charges
+
+        # Estimate charges based on trades today
+        total_trades = self.closed_today + self.open_count
+        if total_trades > 0:
+            # Use average entry price from current positions, or default ~200
+            avg_premium = 200
+            avg_qty = 25
+            if self.positions:
+                prices = [p.entry_price for p in self.positions.values() if p.entry_price > 0]
+                qtys = [p.quantity for p in self.positions.values() if p.quantity > 0]
+                if prices:
+                    avg_premium = sum(prices) / len(prices)
+                if qtys:
+                    avg_qty = sum(qtys) / len(qtys)
+            charges = calculate_charges(avg_premium, avg_qty, total_trades)
+            est_charges = charges["total"]
+        else:
+            est_charges = 0
+
+        gross = round(self.total_pnl_today, 2)
         return {
             "realised_pnl": round(self.realised_pnl_today, 2),
             "unrealised_pnl": round(self.unrealised_pnl, 2),
-            "total_pnl": round(self.total_pnl_today, 2),
+            "total_pnl": gross,
+            "net_pnl": round(gross - est_charges, 2),
+            "est_charges": round(est_charges, 2),
             "open_positions": self.open_count,
             "closed_today": self.closed_today,
             "wins": self.wins_today,

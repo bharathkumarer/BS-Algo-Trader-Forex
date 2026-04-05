@@ -63,6 +63,7 @@ class OrderExecutor:
         signal_path: str = "",
         confluence_score: float = 0,
         factor_count: int = 0,
+        db_signal_id: int = None,
     ) -> Optional[Position]:
         """Execute a trade signal.
 
@@ -135,7 +136,7 @@ class OrderExecutor:
                     f"Available: Rs.{available:.0f}"
                 )
                 return None
-            return self._execute_paper(trade_data, strike_data, quantity, sl_price, tp_price)
+            return self._execute_paper(trade_data, strike_data, quantity, sl_price, tp_price, db_signal_id)
         else:
             # Check real margin from AngelOne
             if self.client and self.client.is_connected:
@@ -147,11 +148,11 @@ class OrderExecutor:
                         f"Available: Rs.{available:.0f}"
                     )
                     return None
-            return self._execute_live(trade_data, strike_data, quantity, sl_price, tp_price)
+            return self._execute_live(trade_data, strike_data, quantity, sl_price, tp_price, db_signal_id)
 
     def _execute_paper(
         self, trade_data: dict, strike_data: dict, quantity: int,
-        sl_price: float, tp_price: float
+        sl_price: float, tp_price: float, db_signal_id: int = None
     ) -> Optional[Position]:
         """Paper trade — record locally, no API calls."""
         trade_id = self.db.insert_trade(trade_data, paper=True)
@@ -174,9 +175,19 @@ class OrderExecutor:
             delta=strike_data.get("delta", 0),
             theta=strike_data.get("theta", 0),
             is_paper=True,
+            db_signal_id=db_signal_id,
         )
 
         self.positions.add_position(position)
+
+        # Subscribe to price feed for paper position (real prices when connected)
+        if self.price_feed and position.symbol_token and position.symbol_token != "0":
+            try:
+                self.price_feed.subscribe([
+                    {"exchangeType": 2, "tokens": [position.symbol_token]}
+                ])
+            except Exception:
+                pass
 
         # Lock margin for paper trade
         margin_used = trade_data["entry_price"] * quantity
@@ -189,7 +200,7 @@ class OrderExecutor:
 
     def _execute_live(
         self, trade_data: dict, strike_data: dict, quantity: int,
-        sl_price: float, tp_price: float
+        sl_price: float, tp_price: float, db_signal_id: int = None
     ) -> Optional[Position]:
         """Live trade — place real orders via AngelOne."""
         if not self.client or not self.client.is_connected:
@@ -302,6 +313,7 @@ class OrderExecutor:
             delta=strike_data.get("delta", 0),
             theta=strike_data.get("theta", 0),
             is_paper=False,
+            db_signal_id=db_signal_id,
         )
 
         self.positions.add_position(position)

@@ -218,8 +218,8 @@ class AngelClient:
             "fromdate": from_date,
             "todate": to_date,
         }
-        # Retry with backoff on rate limiting
-        for attempt in range(3):
+        # Retry with backoff on rate limiting AND transient errors
+        for attempt in range(4):
             try:
                 response = self.smart_api.getCandleData(params)
                 if response.get("status"):
@@ -228,13 +228,25 @@ class AngelClient:
                 msg = response.get("message", "unknown")
                 if "many requests" in msg.lower() or "rate" in msg.lower():
                     wait = 5 * (attempt + 1)
-                    logger.warning(f"Rate limited on candle fetch, waiting {wait}s (attempt {attempt+1})")
+                    logger.warning(f"Rate limited on candle fetch, waiting {wait}s (attempt {attempt+1}/4)")
+                    _time.sleep(wait)
+                    continue
+                elif "access denied" in msg.lower():
+                    wait = 8 * (attempt + 1)
+                    logger.warning(f"Access denied on candle fetch, waiting {wait}s (attempt {attempt+1}/4)")
                     _time.sleep(wait)
                     continue
                 else:
                     logger.warning(f"getCandleData failed: {msg} | params: {params}")
                     break
             except Exception as e:
+                error_msg = str(e).lower()
+                # Retry on connection/DNS/timeout errors
+                if any(k in error_msg for k in ["resolve", "connection", "timeout", "reset", "refused"]):
+                    wait = 5 * (attempt + 1)
+                    logger.warning(f"Transient error fetching candles (attempt {attempt+1}/4): {e}, retrying in {wait}s")
+                    _time.sleep(wait)
+                    continue
                 logger.error(f"Error fetching candle data: {e}")
                 break
         return []

@@ -27,7 +27,7 @@
     "exchange": "NSE",
     "name": "SENSEX",
     "enabled": true,
-    "trade_enabled": false,
+    "trade_enabled": true,
     "lot_size": 10,
     "lots": 1,
     "timeframe": "1",
@@ -39,13 +39,14 @@
     "symbol": "FINNIFTY",
     "exchange": "NSE",
     "name": "Nifty Financial Services",
-    "enabled": false,
-    "trade_enabled": false,
+    "enabled": true,
+    "trade_enabled": true,
     "is_default": false,
     "lot_size": 25,
     "lots": 1,
     "timeframe": "1",
-    "expiry_preference": "weekly"
+    "expiry_preference": "weekly",
+    "min_confluence": 4
   },
   "MIDCPNIFTY": {
     "symbol": "MIDCPNIFTY",
@@ -58,5 +59,42 @@
     "lots": 1,
     "timeframe": "1",
     "expiry_preference": "weekly"
+  },
+  "BANKEX": {
+    "symbol": "BANKEX",
+    "symbol_token": "99919015",
+    "exchange": "BSE",
+    "name": "BSE Bankex",
+    "enabled": false,
+    "trade_enabled": false,
+    "is_default": false,
+    "lot_size": 15,
+    "lots": 1,
+    "timeframe": "15",
+    "expiry_preference": "monthly"
+  },
+  "NIFTY INFRA": {
+    "exchange": "NSE",
+    "name": "NIFTY INFRA",
+    "enabled": true,
+    "trade_enabled": true,
+    "lot_size": 50,
+    "lots": 1,
+    "timeframe": "5",
+    "expiry_preference": "weekly",
+    "symbol": "NIFTY INFRA",
+    "is_default": false
+  },
+  "NIFTY IT": {
+    "exchange": "NSE",
+    "name": "NIFTY IT",
+    "enabled": true,
+    "trade_enabled": true,
+    "lot_size": 50,
+    "lots": 1,
+    "timeframe": "5",
+    "expiry_preference": "weekly",
+    "symbol": "NIFTY IT",
+    "is_default": false
   }
 }

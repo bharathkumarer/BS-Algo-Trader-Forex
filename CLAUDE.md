@@ -59,7 +59,7 @@ See `docs/superpowers/specs/2026-03-27-bs-algo-trader-design.md`
 ## Commands
 ```bash
 # Install dependencies
-pip install fastapi uvicorn pandas pandas_ta mibian smartapi-python pyotp cryptography websockets aiofiles jinja2 python-multipart
+pip install fastapi uvicorn pandas pandas_ta mibian smartapi-python pyotp cryptography websockets aiofiles jinja2 python-multipart pywebview
 
 # Run development
 python bs_algo/main.py

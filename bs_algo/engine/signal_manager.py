@@ -111,6 +111,12 @@ class SignalManager:
         self._last_signal_bar = {}  # {symbol: candle_timestamp_str} — prevents firing twice on same bar
         self.notifier = NotificationManager(settings)
 
+        # Option history — stores real option prices for accurate future backtests
+        from bs_algo.db.option_history import OptionHistoryDB
+        self.option_history = OptionHistoryDB(
+            os.path.join(data_dir, "option_history.db")
+        )
+
     @staticmethod
     def _make_confluence_cfg(settings: "SettingsManager") -> dict:
         """Build the settings dict for ConfluenceEngine.
@@ -433,12 +439,21 @@ class SignalManager:
         # Structure dict needs specific keys
         struct_for_conf = {**ms}
 
-        # Price action data (already in ind from indicators engine)
-        pa_for_conf = {k: ind[k] for k in ind if any(p in k for p in [
-            "bull_ob", "bear_ob", "bull_fvg", "bear_fvg", "bull_liq", "bear_liq",
-            "bull_rejection", "bear_rejection", "strong_bull", "strong_bear",
-            "pa_score", "body_size", "upper_wick", "lower_wick", "total_range"
-        ])}
+        # Price action data — comes from MarketStructureEngine (ms dict)
+        # which computes strong candles, OBs, FVGs, liquidity sweeps, rejections, paScore.
+        # Confluence's _get() handles both camelCase (ms) and snake_case key names.
+        # Also include candle geometry from indicators for confluence's internal use.
+        pa_for_conf = {}
+        for k in ("body_size", "upper_wick", "lower_wick", "total_range"):
+            if k in ind:
+                pa_for_conf[k] = ind[k]
+
+        # Per-index min_confluence override (e.g. FINNIFTY needs higher threshold)
+        idx_min_conf = config.get("min_confluence")
+        if idx_min_conf is not None:
+            self.confluence.min_confluence = int(idx_min_conf)
+        else:
+            self.confluence.min_confluence = int(self.settings.get_setting("min_confluence", 2))
 
         try:
             conf = self.confluence.compute(ind_for_conf, ut, struct_for_conf, pa_for_conf)
@@ -575,6 +590,49 @@ class SignalManager:
         elif sell_signal:
             self._last_signal_bar[symbol] = last_bar_ts
             await self._handle_signal(symbol, config, "SELL", entry, conf)
+
+        # Save ATM option snapshot for future backtests (every scan, not just signals)
+        self._save_option_snapshot(symbol, config, bar_data["close"])
+
+    def _save_option_snapshot(self, symbol: str, config: dict, spot_price: float):
+        """Save current ATM option prices to history DB for future backtesting."""
+        try:
+            if not self.client or not self.client.is_connected:
+                return
+            # Only save during market hours and for tradeable indices
+            if not config.get("trade_enabled", True):
+                return
+
+            option_type_ce = "CE"
+            option_type_pe = "PE"
+            step = 100 if "BANK" in symbol else 50
+            atm_strike = round(spot_price / step) * step
+
+            # Try to get real option chain from AngelOne
+            nearest_expiry, dte = self._get_nearest_expiry(
+                symbol, config.get("expiry_preference", "weekly")
+            )
+            chain = self.client.get_option_chain(symbol, config.get("exchange", "NSE"), nearest_expiry)
+
+            if chain and isinstance(chain, list) and len(chain) > 0:
+                # Save ATM and nearby strikes (ATM ± 3 strikes)
+                nearby = [s for s in chain if abs(s.get("strike_price", 0) - atm_strike) <= step * 3]
+                if nearby:
+                    self.option_history.save_chain_snapshot(
+                        symbol, spot_price, nearby, nearest_expiry
+                    )
+            else:
+                # No chain available — save synthetic ATM estimate
+                for otype in [option_type_ce, option_type_pe]:
+                    self.option_history.save_snapshot(
+                        index_name=symbol, spot_price=spot_price,
+                        strike_price=atm_strike, option_type=otype,
+                        ltp=round(spot_price * 0.01, 2),  # ~1% estimate
+                        delta=0.50 if otype == "CE" else -0.50,
+                        expiry_date=nearest_expiry,
+                    )
+        except Exception as e:
+            logger.debug(f"Option snapshot save error for {symbol}: {e}")
 
     async def _handle_signal(
         self, symbol: str, config: dict, direction: str,
@@ -1025,8 +1083,74 @@ class SignalManager:
         logger.info("Auto-stop: shutting down server now")
         server.should_exit = True
 
+    async def _sync_broker_positions(self):
+        """Sync live positions with AngelOne — detect exits made from broker app.
+
+        If a position exists in our PositionManager but AngelOne shows 0 qty
+        for that symbol, it was closed externally. Remove it and record the exit.
+        """
+        # Only sync live (non-paper) positions when broker is connected
+        if not self.client or not self.client.is_connected:
+            return
+
+        live_positions = [
+            (tid, pos) for tid, pos in self.positions.positions.items()
+            if not pos.is_paper
+        ]
+        if not live_positions:
+            return
+
+        try:
+            broker_positions = self.client.get_positions()
+            if broker_positions is None:
+                return
+
+            # Build set of symbols with non-zero qty on broker
+            broker_open = set()
+            for bp in broker_positions:
+                net_qty = int(bp.get("netqty", bp.get("quantity", 0)) or 0)
+                if net_qty != 0:
+                    broker_open.add(bp.get("tradingsymbol", ""))
+
+            # Check each of our live positions
+            for trade_id, pos in live_positions:
+                if pos.trading_symbol and pos.trading_symbol not in broker_open:
+                    # Position was closed externally (from AngelOne app)
+                    logger.info(
+                        f"BROKER SYNC: {pos.trading_symbol} no longer open on AngelOne — "
+                        f"closing trade {trade_id} (exited from broker app)"
+                    )
+                    # Get last known price for P&L
+                    exit_price = pos.current_ltp if pos.current_ltp > 0 else pos.entry_price
+
+                    # Try to get actual exit price from order book
+                    try:
+                        order_book = self.client.get_order_book()
+                        if order_book:
+                            for order in order_book:
+                                ts = order.get("tradingsymbol", "")
+                                if ts == pos.trading_symbol and order.get("status") == "complete":
+                                    fill = float(order.get("averageprice", 0) or 0)
+                                    if fill > 0:
+                                        exit_price = fill
+                                        break
+                    except Exception:
+                        pass
+
+                    self.executor.exit_position(trade_id, "broker_exit")
+                    self._notify({
+                        "type": "alert",
+                        "message": f"Position {pos.trading_symbol} was closed from AngelOne app",
+                    })
+
+        except Exception as e:
+            logger.debug(f"Broker position sync error: {e}")
+
     async def _check_positions(self):
-        """Check SL/TP on all active positions."""
+        """Check SL/TP on all active positions and sync with broker."""
+        # Sync live positions with AngelOne (detect exits made from broker app)
+        await self._sync_broker_positions()
+
         for trade_id, pos in list(self.positions.positions.items()):
             ltp = pos.current_ltp
             if pos.is_paper:
@@ -1273,9 +1397,12 @@ class SignalManager:
                 logger.warning(f"Failed to find futures token for {symbol}: {e}")
 
             # Fallback to spot index (no volume)
-            result = (INDEX_TOKENS[symbol], exchange)
+            # BSE indices (SENSEX, BANKEX) need BSE exchange for candle data
+            bse_indices = {"SENSEX", "BANKEX"}
+            candle_exchange = "BSE" if symbol in bse_indices else exchange
+            result = (INDEX_TOKENS[symbol], candle_exchange)
             self._token_cache[cache_key] = result
-            logger.info(f"Using spot index for {symbol}: token={INDEX_TOKENS[symbol]} (no volume)")
+            logger.info(f"Using spot index for {symbol}: token={INDEX_TOKENS[symbol]} exchange={candle_exchange} (no volume)")
             return result
 
         # Non-index symbols: use searchScrip

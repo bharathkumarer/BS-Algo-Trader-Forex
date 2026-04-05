@@ -1,10 +1,10 @@
 {
-  "mode": "Scalping",
+  "mode": "Swing",
   "risk_unit": 1,
-  "reward_unit": 1.5,
+  "reward_unit": 2,
   "min_confluence": 6,
   "filter_low_volume": true,
-  "ut_key_value": 3,
+  "ut_key_value": 1,
   "ut_atr_period": 10,
   "ut_bot_as_filter": true,
   "ut_bot_signals": true,
@@ -12,7 +12,7 @@
   "ema_mid": 21,
   "ema_slow": 50,
   "ema_htf": 200,
-  "struct_len": 10,
+  "struct_len": 5,
   "rsi_len": 14,
   "rsi_ob": 70,
   "rsi_os": 30,
@@ -21,21 +21,21 @@
   "macd_slow": 26,
   "macd_signal": 9,
   "vol_avg_len": 20,
-  "vol_spike_thresh": 1.4,
+  "vol_spike_thresh": 1.5,
   "atr_len": 14,
   "sl_mult": 1.5,
-  "atr_multi": 2.5,
+  "atr_multi": 1,
   "use_trailing": true,
   "require_trend_align": true,
   "require_candle_conf": true,
-  "block_ranging": true,
+  "block_ranging": false,
   "div_freshness": 10,
   "delta_min": 0.4,
   "delta_max": 0.6,
-  "theta_max": 20,
+  "theta_max": 10,
   "expiry_preference": "weekly",
   "min_open_interest": 1000,
-  "max_bid_ask_spread": 5,
+  "max_bid_ask_spread": 2,
   "auto_execute": true,
   "max_daily_loss": 4000,
   "max_open_positions": 10,
@@ -48,42 +48,42 @@
   "candle_timeframe": "1",
   "auto_start": true,
   "auto_stop": true,
-  "debug_mode": false,
   "debug_force_market_open": true,
-  "notification_toast_enabled": false,
+  "notification_toast_enabled": true,
   "notification_sound_enabled": false,
   "notification_events": {
     "signal_detected": {
-      "toast": false,
+      "toast": true,
       "sound": false
     },
     "trade_executed": {
-      "toast": false,
+      "toast": true,
       "sound": false
     },
     "stop_loss_hit": {
-      "toast": false,
+      "toast": true,
       "sound": false
     },
     "target_hit": {
-      "toast": false,
+      "toast": true,
       "sound": false
     },
     "connection_lost": {
-      "toast": false,
+      "toast": true,
       "sound": false
     },
     "daily_loss_limit": {
-      "toast": false,
+      "toast": true,
       "sound": false
     },
     "market_closing": {
-      "toast": false,
+      "toast": true,
       "sound": false
     },
     "daily_summary": {
-      "toast": false,
+      "toast": true,
       "sound": false
     }
-  }
+  },
+  "debug_mode": false
 }

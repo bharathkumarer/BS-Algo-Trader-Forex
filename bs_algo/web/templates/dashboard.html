@@ -160,14 +160,22 @@ button { cursor: pointer; font-family: inherit; }
 .conn-dot.disconnected { background: var(--red); box-shadow: 0 0 5px var(--red); }
 
 /* ───────────────────────── Index ticker strip ───────────────────────── */
-.ticker-strip {
+.ticker-wrap {
   background: var(--bg-card);
   border-bottom: 1px solid var(--border-color);
-  display: flex;
-  overflow-x: auto;
-  padding: 8px 24px;
-  gap: 18px;
+  overflow: hidden;
+}
+.ticker-strip {
+  display: inline-flex;
+  gap: 0;
   white-space: nowrap;
+  animation: ticker-scroll 35s linear infinite;
+  will-change: transform;
+}
+.ticker-strip:hover { animation-play-state: paused; }
+@keyframes ticker-scroll {
+  0%   { transform: translateX(0); }
+  100% { transform: translateX(-50%); }
 }
 .ticker-item {
   display: flex;
@@ -473,7 +481,7 @@ button { cursor: pointer; font-family: inherit; }
 <!-- ═══════════════════════ SIDEBAR ═══════════════════════ -->
 <nav class="sidebar">
     <div class="sidebar-logo">
-        <span class="dot"></span> BS Algo Trader
+        <img src="/static/images/logo.png" alt="BS Algo" style="height:38px;width:38px;object-fit:contain;border-radius:50%;">
     </div>
     <div id="planBadge" style="padding:4px 16px;display:none;">
         <span id="planBadgeText" style="display:inline-block;padding:3px 10px;border-radius:10px;font-size:11px;font-weight:600;background:var(--accent-light);color:var(--accent);"></span>
@@ -487,6 +495,9 @@ button { cursor: pointer; font-family: inherit; }
         </a>
         <a href="/settings" class="nav-item">
             <span class="icon">&#9881;</span> Settings
+        </a>
+        <a href="/backtest" class="nav-item">
+            <span class="icon">&#9881;</span> Backtest
         </a>
         <a href="/pricing" class="nav-item">
             <span class="icon">&#9670;</span> Pricing
@@ -534,8 +545,10 @@ button { cursor: pointer; font-family: inherit; }
   </header>
 
   <!-- ──────── Ticker strip ──────── -->
-  <div class="ticker-strip" id="tickerStrip">
-    <div class="empty-state" style="padding:6px 0;font-size:.82rem;">Waiting for index data...</div>
+  <div class="ticker-wrap">
+    <div class="ticker-strip" id="tickerStrip">
+      <div class="empty-state" style="padding:6px 16px;font-size:.82rem;">Waiting for index data...</div>
+    </div>
   </div>
 
   <!-- ──────── Holiday Banner ──────── -->
@@ -548,7 +561,7 @@ button { cursor: pointer; font-family: inherit; }
 
     <!-- Hidden elements for JS compatibility -->
     <div id="dayPnl" style="display:none;">
-      <div id="pnlRealised"></div><div id="pnlUnrealised"></div><div id="pnlTotal"></div><div id="pnlTrades"></div><div id="pnlWinRate"></div>
+      <div id="pnlRealised"></div><div id="pnlUnrealised"></div><div id="pnlTotal"></div><div id="pnlCharges"></div><div id="pnlNet"></div><div id="pnlTrades"></div><div id="pnlWinRate"></div>
     </div>
     <div id="indicatorGrid" style="display:none;"></div>
 
@@ -854,10 +867,15 @@ button { cursor: pointer; font-family: inherit; }
   }
 
   /* ─────────────────── Tickers ─────────────────── */
+  function _setTickerHTML(strip, html) {
+    // Duplicate content for seamless marquee loop
+    strip.innerHTML = html + html;
+  }
+
   function renderTickers(list) {
     if (!Array.isArray(list) || list.length === 0) return;
     const strip = $("tickerStrip");
-    strip.innerHTML = list.map(function (t) {
+    const html = list.map(function (t) {
       const up = t.change_pct >= 0;
       return '<div class="ticker-item">' +
         '<span class="ticker-name">' + esc(t.name) + '</span>' +
@@ -865,11 +883,12 @@ button { cursor: pointer; font-family: inherit; }
         '<span class="ticker-change ' + (up ? "up" : "down") + '">' + formatPct(t.change_pct) + '</span>' +
         '</div>';
     }).join("");
+    _setTickerHTML(strip, html);
   }
 
   function renderIndexTickers(list) {
     var strip = $("tickerStrip");
-    strip.innerHTML = list.map(function (t) {
+    var html = list.map(function (t) {
       var up = t.change_pct >= 0;
       var sentClr = t.code > 0 ? "var(--green)" : t.code < 0 ? "var(--red)" : "var(--text-muted)";
       var arrow = t.code > 0 ? "\u25B2" : t.code < 0 ? "\u25BC" : "\u25C6";
@@ -884,17 +903,19 @@ button { cursor: pointer; font-family: inherit; }
         '<span style="font-size:11px;font-weight:700;color:' + sentClr + ';margin-left:6px;">' + arrow + ' ' + esc(t.sentiment) + '</span>' +
         '</div>';
     }).join("");
+    _setTickerHTML(strip, html);
   }
 
   function renderSentimentTickers(list) {
     var strip = $("tickerStrip");
-    strip.innerHTML = list.map(function (t) {
+    var html = list.map(function (t) {
       var clr = t.code > 0 ? "var(--green)" : t.code < 0 ? "var(--red)" : "var(--text-muted)";
       return '<div class="ticker-item">' +
         '<span class="ticker-name">' + esc(t.name) + '</span>' +
         '<span style="font-size:12px;font-weight:600;color:' + clr + ';">' + esc(t.sentiment) + '</span>' +
         '</div>';
     }).join("");
+    _setTickerHTML(strip, html);
   }
 
   /* ─────────────────── Signals ─────────────────── */
@@ -1102,16 +1123,25 @@ button { cursor: pointer; font-family: inherit; }
     setPnlValue("pnlUnrealised", d.unrealised_pnl != null ? d.unrealised_pnl : d.unrealised);
     var total = d.total_pnl != null ? d.total_pnl : d.total;
     setPnlValue("pnlTotal", total);
+    // Brokerage charges and net P&L
+    if (d.est_charges != null) {
+      var chEl = $("pnlCharges");
+      if (chEl) { chEl.textContent = "-" + formatINR(d.est_charges); chEl.style.color = "var(--red)"; }
+    }
+    if (d.net_pnl != null) setPnlValue("pnlNet", d.net_pnl);
     if (d.closed_today != null) $("pnlTrades").textContent = d.closed_today;
     else if (d.trades != null) $("pnlTrades").textContent = d.trades;
     if (d.win_rate != null) $("pnlWinRate").textContent = d.win_rate.toFixed(1) + " %";
-    // Update compact P&L in position header
+    // Update compact P&L in position header — show net P&L with charges
     var summary = $("posPnlSummary");
     if (summary && total != null) {
       var wins = d.wins || d.wins_today || 0;
       var losses = d.losses || d.losses_today || 0;
       var trades = (d.closed_today || d.trades || 0);
-      summary.innerHTML = 'P&L: <span style="color:' + (total >= 0 ? 'var(--green)' : 'var(--red)') + ';">' + formatINR(total) + '</span>' +
+      var net = d.net_pnl != null ? d.net_pnl : total;
+      var charges = d.est_charges || 0;
+      summary.innerHTML = 'Net: <span style="color:' + (net >= 0 ? 'var(--green)' : 'var(--red)') + ';">' + formatINR(net) + '</span>' +
+        (charges > 0 ? ' <span style="font-size:11px;color:var(--text-muted);">(charges: ' + formatINR(charges) + ')</span>' : '') +
         (trades > 0 ? ' &middot; ' + trades + ' trades (' + wins + 'W/' + losses + 'L)' : '');
     }
   }
@@ -1136,6 +1166,10 @@ button { cursor: pointer; font-family: inherit; }
     apiPost("/api/signal/confirm/" + id).then(function(d) {
       if (d && d.ok) {
         showToast(d.message || "Trade executed", "success");
+        // Immediately refresh positions so the new trade shows instantly
+        fetch("/api/positions").then(function(r){ return r.json(); }).then(function(data){
+          if (data && data.positions) renderPositions(data.positions);
+        });
       } else {
         showToast((d && d.message) || "Execution failed", "error");
       }

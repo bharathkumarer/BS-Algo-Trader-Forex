@@ -82,6 +82,9 @@ DEFAULT_SETTINGS = {
     "auto_start": False,
     "auto_stop": True,
 
+    # Debug
+    "debug_force_market_open": False,  # True = bypass 9:15–3:30 IST check (for testing only)
+
     # Notifications — master toggles
     "notification_toast_enabled": True,
     "notification_sound_enabled": True,
@@ -101,12 +104,32 @@ DEFAULT_SETTINGS = {
 
 # AngelOne SmartAPI symbol tokens for indices (not discoverable via searchScrip)
 INDEX_TOKENS = {
+    # Primary tradeable indices
     "NIFTY": "99926000",
     "BANKNIFTY": "99926009",
-    "SENSEX": "99919000",
     "FINNIFTY": "99926037",
     "MIDCPNIFTY": "99926074",
+    # BSE indices
+    "SENSEX": "99919000",
     "BANKEX": "99919015",
+    # Broad market indices
+    "NIFTY NEXT 50": "99926013",
+    "NIFTY 100": "99926047",
+    "NIFTY 200": "99926025",
+    "NIFTY 500": "99926026",
+    # Sectoral indices
+    "NIFTY IT": "99926004",
+    "NIFTY BANK": "99926011",
+    "NIFTY INFRA": "99926029",
+    "NIFTY ENERGY": "99926018",
+    "NIFTY FMCG": "99926020",
+    "NIFTY METAL": "99926033",
+    "NIFTY PHARMA": "99926036",
+    "NIFTY REALTY": "99926041",
+    "NIFTY AUTO": "99926051",
+    "NIFTY MEDIA": "99926019",
+    "NIFTY PSE": "99926038",
+    "NIFTY CPSE": "99926063",
 }
 
 DEFAULT_INDICES = {

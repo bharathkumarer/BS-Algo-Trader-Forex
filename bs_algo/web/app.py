@@ -88,7 +88,7 @@ class AppState:
         # Register price feed callback to update position LTPs
         def _on_price_update(token, price_data):
             for pos in self.position_manager.positions.values():
-                if pos.symbol_token == token and not pos.is_paper:
+                if pos.symbol_token == token:
                     pos.update_ltp(price_data.get("ltp", pos.current_ltp))
         self.price_feed.callbacks.append(_on_price_update)
 
@@ -209,22 +209,25 @@ def _build_demo_df(base_price: float):
     return df
 
 
-def _simulate_demo_prices(state: AppState):
-    """Simulate small price movements for demo positions so P&L updates live."""
+def _update_paper_prices_from_feed(state: AppState):
+    """Update paper positions from WebSocket price feed.
+    Only falls back to simulation if feed is not running."""
+    if state.price_feed.is_running:
+        # Real prices come via _on_price_update callback — nothing to do
+        return
+    # Offline fallback: use last known price + tiny drift
     import random
     for pos in state.position_manager.positions.values():
         if pos.is_paper and pos.current_ltp > 0:
-            # Random walk: +/- 0.5% per tick
-            move = pos.current_ltp * random.uniform(-0.005, 0.008)
-            new_ltp = max(0.01, pos.current_ltp + move)
-            pos.update_ltp(round(new_ltp, 2))
+            move = pos.current_ltp * random.uniform(-0.002, 0.003)
+            pos.update_ltp(round(max(0.01, pos.current_ltp + move), 2))
 
 
 def _build_ws_payload(state: AppState) -> dict:
     """Build the periodic WebSocket payload."""
     # Simulate demo price movement for paper positions
     if state.is_paper and state.position_manager.open_count > 0:
-        _simulate_demo_prices(state)
+        _update_paper_prices_from_feed(state)
 
     # Resolve account name and funds
     account_name = "--"
@@ -511,6 +514,47 @@ def create_app(state: AppState = None) -> FastAPI:
             "indices": license_gate.get_allowed_indices(),
         }
 
+    @app.post("/api/auth/activate")
+    async def api_auth_activate(request: Request):
+        """Activate with license key — login using license key as password."""
+        from bs_algo.licensing.license_client import LicenseClient
+        from bs_algo.licensing.device_fingerprint import get_fingerprint, get_device_name
+        from bs_algo.licensing.license_gate import license_gate
+        from bs_algo.licensing import license_cache
+        try:
+            body = await request.json()
+            email = body.get("email", "").strip()
+            license_key = body.get("license_key", "").strip()
+            if not email or not license_key:
+                return {"ok": False, "message": "Email and license key are required."}
+
+            # Attempt login using license key as password
+            client = LicenseClient()
+            result = client.login(email, license_key)
+            if not result["ok"]:
+                return {"ok": False, "message": "Invalid email or license key."}
+
+            # Register device
+            fp = get_fingerprint()
+            dev_result = client.register_device(fp, get_device_name())
+            if not dev_result["ok"]:
+                return {"ok": False, "message": dev_result["message"]}
+
+            # Get profile and update gate
+            profile = client.get_user_profile()
+            if profile:
+                license_gate.update(profile)
+                license_cache.save_cache(profile)
+                client.update_last_login()
+
+            state.license_client = client
+            state.license_refresh_token = client.refresh_token
+
+            return {"ok": True, "message": "Activated!", "plan": license_gate.get_plan_display()}
+        except Exception as e:
+            logger.error(f"Activate error: {e}", exc_info=True)
+            return {"ok": False, "message": str(e)}
+
     # ===================================================================
     # Page routes (HTML)
     @app.post("/api/auth/refresh")
@@ -725,6 +769,47 @@ def create_app(state: AppState = None) -> FastAPI:
         return StarletteRedirect("/orders?tab=signals")
 
     # ===================================================================
+    # Backtest
+    # ===================================================================
+
+    @app.get("/backtest", response_class=HTMLResponse)
+    async def page_backtest(request: Request):
+        return templates.TemplateResponse(request=request, name="backtest.html")
+
+    @app.post("/api/backtest")
+    async def api_backtest(request: Request):
+        """Run backtest on historical data."""
+        try:
+            body = await request.json()
+            yesterday = (datetime.now() - timedelta(days=1)).strftime("%Y-%m-%d")
+            date_from = body.get("date_from", body.get("date", yesterday))
+            date_to = body.get("date_to", None)
+            indices = body.get("indices", ["NIFTY", "BANKNIFTY", "FINNIFTY", "MIDCPNIFTY"])
+            rr = float(body.get("rr", 2.0))
+            mode = body.get("mode", state.settings.get_setting("mode", "Swing"))
+            tf = int(body.get("timeframe", 1))
+            bt_lots = int(body.get("lots", 1))
+            max_loss_pct = float(body.get("max_loss_per_trade_pct", 0))
+
+            if not state.angel_client.is_connected:
+                raise HTTPException(status_code=400, detail="AngelOne not connected")
+
+            settings = {**state.settings.settings, "mode": mode,
+                        "max_loss_per_trade_pct": max_loss_pct}
+
+            from bs_algo.engine.backtester import run_backtest
+            result = await asyncio.get_event_loop().run_in_executor(
+                None, run_backtest, state.angel_client, settings, indices,
+                date_from, rr, tf, date_to, bt_lots
+            )
+            return result
+        except HTTPException:
+            raise
+        except Exception as e:
+            logger.error(f"/api/backtest error: {e}", exc_info=True)
+            raise HTTPException(status_code=500, detail=str(e))
+
+    # ===================================================================
     # API — Demo Mode (simulate signals for testing)
     # ===================================================================
 
@@ -853,8 +938,10 @@ def create_app(state: AppState = None) -> FastAPI:
 
             option_type = "CE" if signal["direction"] == "BUY" else "PE"
             step = 100 if "BANK" in signal["index_name"] else 50
-            strike_price = round(signal["entry_price"] / step) * step
-            option_ltp = round(signal["entry_price"] * 0.01, 2)  # ~1% of index
+            raw_entry = signal["entry_price"]
+            strike_price = round(raw_entry / step) * step
+            option_ltp = round(raw_entry * 0.01, 2)  # ~1% of index
+            delta = 0.50
 
             strike_data = {
                 "strike_price": strike_price,
@@ -862,17 +949,34 @@ def create_app(state: AppState = None) -> FastAPI:
                 "ltp": option_ltp,
                 "symbol": f"{signal['index_name']}{strike_price}{option_type}",
                 "token": "0",
-                "delta": 0.50 if option_type == "CE" else -0.50,
+                "delta": delta if option_type == "CE" else -delta,
                 "theta": -5.0,
             }
+
+            # Convert SL/TP from index space to option space
+            # Position tracks LTP in option space (strike_data["ltp"]),
+            # but signal SL/TP are in index space (e.g. 23400).
+            raw_sl = float(signal["sl_price"])
+            raw_tp = float(signal["tp_price"])
+            if raw_entry > 1000:
+                # Index-space prices → convert to option-space
+                if signal["direction"] == "BUY":
+                    exec_sl = max(0.50, round(option_ltp - (raw_entry - raw_sl) * delta, 2))
+                    exec_tp = max(0.50, round(option_ltp + (raw_tp - raw_entry) * delta, 2))
+                else:
+                    exec_sl = max(0.50, round(option_ltp - (raw_sl - raw_entry) * delta, 2))
+                    exec_tp = max(0.50, round(option_ltp + (raw_entry - raw_tp) * delta, 2))
+            else:
+                exec_sl = max(0.50, raw_sl)
+                exec_tp = max(0.50, raw_tp)
 
             position = state.order_executor.execute_signal(
                 index_name=signal["index_name"],
                 direction=signal["direction"],
                 strike_data=strike_data,
                 entry_price=signal["entry_price"],
-                sl_price=signal["sl_price"],
-                tp_price=signal["tp_price"],
+                sl_price=exec_sl,
+                tp_price=exec_tp,
                 lots=signal["lots"],
                 lot_size=signal["lot_size"],
                 signal_path=signal["signal_path"],
@@ -1164,7 +1268,7 @@ def create_app(state: AppState = None) -> FastAPI:
             logger.error(f"/api/settings/presets save error: {e}", exc_info=True)
             raise HTTPException(status_code=500, detail=str(e))
 
-    @app.post("/api/settings/presets/{name}/load")
+    @app.get("/api/settings/presets/{name}")
     async def api_preset_load(name: str):
         try:
             ok = state.settings.load_preset(name)

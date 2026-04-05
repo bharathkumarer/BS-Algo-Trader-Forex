@@ -1,6 +1,7 @@
 """
 BS Algo Trader — Main Entry Point
-Starts the FastAPI server and opens the dashboard in the default browser.
+Starts the FastAPI server and opens the dashboard in a native app window (pywebview).
+Falls back to the system browser if pywebview is not installed.
 """
 import argparse
 import os
@@ -10,6 +11,7 @@ import signal
 import logging
 import webbrowser
 import threading
+import time
 from pathlib import Path
 from datetime import datetime
 
@@ -99,14 +101,6 @@ def main():
     print(f"  Press Ctrl+C to stop")
     print(f"{'='*50}\n")
 
-    # Open browser after a short delay (skip when auto-started by scheduler)
-    if not args.scheduled:
-        def open_browser():
-            import time
-            time.sleep(1.5)
-            webbrowser.open(url)
-        threading.Thread(target=open_browser, daemon=True).start()
-
     # Handle graceful shutdown
     def shutdown(signum, frame):
         logger.info("Shutting down...")
@@ -130,7 +124,40 @@ def main():
     web_app.uvicorn_server = server
     web_app.is_scheduled = args.scheduled
 
-    server.run()
+    if args.scheduled:
+        # Headless mode — just run the server, no window
+        server.run()
+        return
+
+    # Check if pywebview is available
+    try:
+        import webview
+        _use_webview = True
+    except ImportError:
+        _use_webview = False
+        logger.warning("pywebview not installed — falling back to browser. Run: pip install pywebview")
+
+    if _use_webview:
+        # pywebview must own the main thread; run uvicorn in background
+        server_thread = threading.Thread(target=server.run, daemon=True)
+        server_thread.start()
+        time.sleep(1.5)  # wait for server to be ready
+
+        window = webview.create_window(
+            "BS Algo Trader",
+            url,
+            width=1440,
+            height=900,
+            min_size=(1024, 700),
+        )
+        webview.start()
+    else:
+        # Browser fallback
+        def open_browser():
+            time.sleep(1.5)
+            webbrowser.open(url)
+        threading.Thread(target=open_browser, daemon=True).start()
+        server.run()
 
 
 if __name__ == "__main__":

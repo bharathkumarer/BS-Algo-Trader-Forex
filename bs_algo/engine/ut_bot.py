@@ -71,8 +71,11 @@ class UTBotEngine:
         low = df["low"].to_numpy(dtype=np.float64)
         n = len(close)
 
+        # Extract dates for session-break detection (overnight gap exclusion)
+        dates = df["datetime"].dt.date.to_numpy() if "datetime" in df.columns else None
+
         # ── ta.atr(utATRPeriod) ──────────────────────────────────────
-        atr = self._atr(high, low, close, self.atr_period)
+        atr = self._atr(high, low, close, self.atr_period, dates)
 
         # ── utNLoss = utKeyValue * utXATR ────────────────────────────
         n_loss = self.key_value * atr
@@ -151,15 +154,25 @@ class UTBotEngine:
     # ------------------------------------------------------------------
     @staticmethod
     def _atr(high: np.ndarray, low: np.ndarray, close: np.ndarray,
-             period: int) -> np.ndarray:
-        """Wilders-smoothed ATR (matches Pine Script ``ta.atr``)."""
+             period: int, dates=None) -> np.ndarray:
+        """Wilders-smoothed ATR (matches Pine Script ``ta.atr``).
+
+        When ``dates`` is provided, overnight gaps between sessions are excluded
+        from the True Range (uses H-L only for the first bar of each new session).
+        This prevents multi-day 1-minute data from inflating the ATR due to gaps,
+        keeping the trail-stop distance consistent with TradingView's intraday view.
+        """
         n = len(close)
         tr = np.empty(n, dtype=np.float64)
         tr[0] = high[0] - low[0]
         for i in range(1, n):
-            tr[i] = max(high[i] - low[i],
-                        abs(high[i] - close[i - 1]),
-                        abs(low[i] - close[i - 1]))
+            if dates is not None and dates[i] != dates[i - 1]:
+                # First bar of a new session — exclude the overnight gap
+                tr[i] = high[i] - low[i]
+            else:
+                tr[i] = max(high[i] - low[i],
+                            abs(high[i] - close[i - 1]),
+                            abs(low[i] - close[i - 1]))
 
         # Pine ta.atr uses RMA (Wilder's smoothing):
         #   rma[0..period-1] = SMA of first `period` bars

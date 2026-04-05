@@ -1,6 +1,6 @@
 """Firebase project configuration — public config only, no secrets."""
 
-FIREBASE_API_KEY = "AIzaSyA-JN95S471AEACsVjqEgDxGmYtVz3yzbi"
+FIREBASE_API_KEY = "AIzaSyA-JN95S471AEACsVjqEgDxGmYtVz3yzbI"
 FIREBASE_PROJECT_ID = "bs-algo-trader"
 FIREBASE_AUTH_DOMAIN = "bs-algo-trader.firebaseapp.com"
 

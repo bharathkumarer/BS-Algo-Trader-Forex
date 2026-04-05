@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BS Algo Trader — Backtest</title>
+<style>
+:root {
+    --bg-primary: #F4F5FA; --bg-secondary: #F4F5FA; --bg-tertiary: #EEF0F6;
+    --bg-sidebar: #FFFFFF; --bg-card: #FFFFFF; --bg-hover: #EEF0F6;
+    --bg-active: rgba(0,120,180,0.10);
+    --text-primary: #1A1D2E; --text-secondary: #8B90A8; --text-muted: #8B90A8;
+    --border-color: #D8DCE8; --accent: #6B4FE0; --accent-light: rgba(107,79,224,0.10);
+    --green: #00874E; --green-bg: rgba(0,135,78,0.10);
+    --red: #C4305A; --red-bg: rgba(196,48,90,0.10);
+    --yellow: #9A6800; --yellow-bg: rgba(154,104,0,0.10);
+    --shadow-sm: 0 1px 3px rgba(26,29,46,0.06); --shadow-md: 0 4px 12px rgba(26,29,46,0.10);
+    --radius: 8px; --radius-sm: 4px; --sidebar-width: 220px;
+}
+[data-theme="dark"] {
+    --bg-primary: #0A0E1A; --bg-secondary: #0A0E1A; --bg-tertiary: #181E35;
+    --bg-sidebar: #12172B; --bg-card: #12172B; --bg-hover: #181E35;
+    --bg-active: rgba(0,212,255,0.12);
+    --text-primary: #E4E7F1; --text-secondary: #5A6080; --text-muted: #5A6080;
+    --border-color: #232940; --accent: #7C5CFC; --accent-light: rgba(124,92,252,0.12);
+    --green: #00E89D; --green-bg: rgba(0,232,157,0.12);
+    --red: #FF5C8A; --red-bg: rgba(255,92,138,0.12);
+    --yellow: #FFAA2E; --yellow-bg: rgba(255,170,46,0.12);
+    --shadow-sm: 0 1px 3px rgba(0,0,0,0.3); --shadow-md: 0 4px 12px rgba(0,0,0,0.4);
+}
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { font-size: 14px; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: var(--bg-secondary); color: var(--text-primary); display: flex; min-height: 100vh; }
+a { color: inherit; text-decoration: none; }
+button { cursor: pointer; font-family: inherit; }
+
+.sidebar { width: var(--sidebar-width); background: var(--bg-sidebar); border-right: 1px solid var(--border-color); display: flex; flex-direction: column; position: fixed; top: 0; left: 0; bottom: 0; z-index: 100; }
+.sidebar-logo { padding: 20px 16px; font-weight: 700; font-size: 16px; color: var(--accent); border-bottom: 1px solid var(--border-color); }
+.sidebar-nav { flex: 1; padding: 8px 0; }
+.nav-item { display: flex; align-items: center; gap: 10px; padding: 10px 16px; color: var(--text-secondary); font-size: 13px; border-left: 3px solid transparent; transition: all 0.15s; }
+.nav-item:hover { background: var(--bg-hover); color: var(--text-primary); }
+.nav-item.active { background: var(--bg-active); color: var(--accent); border-left-color: var(--accent); font-weight: 600; }
+.nav-item .icon { width: 18px; text-align: center; font-size: 14px; }
+.sidebar-logo .dot { width: 8px; height: 8px; background: var(--green); border-radius: 50%; display: inline-block; }
+.sidebar-footer { padding: 12px 16px; border-top: 1px solid var(--border-color); }
+.sidebar-status { font-size: 11px; color: var(--text-muted); display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+.status-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--text-muted); }
+.status-dot.connected { background: var(--green); }
+.status-dot.disconnected { background: var(--red); }
+.theme-toggle { display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: var(--text-muted); cursor: pointer; padding: 6px 0; }
+.theme-toggle-switch { width: 36px; height: 20px; background: var(--border-color); border-radius: 10px; position: relative; transition: background 0.2s; }
+.theme-toggle-switch::after { content: ''; width: 16px; height: 16px; background: white; border-radius: 50%; position: absolute; top: 2px; left: 2px; transition: transform 0.2s; }
+[data-theme="dark"] .theme-toggle-switch { background: var(--accent); }
+[data-theme="dark"] .theme-toggle-switch::after { transform: translateX(16px); }
+
+.main { margin-left: var(--sidebar-width); flex: 1; padding: 24px; }
+.card { background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius); padding: 16px; box-shadow: var(--shadow-sm); }
+.page-title { font-size: 1.4rem; font-weight: 700; margin-bottom: 20px; }
+
+.controls { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; margin-bottom: 20px; }
+.control-group { display: flex; flex-direction: column; gap: 4px; }
+.control-group label { font-size: 12px; color: var(--text-muted); font-weight: 600; }
+.control-group input, .control-group select { padding: 8px 12px; border: 1px solid var(--border-color); border-radius: var(--radius-sm); background: var(--bg-card); color: var(--text-primary); font-size: 13px; }
+.btn { padding: 8px 20px; border-radius: var(--radius-sm); border: none; font-weight: 600; font-size: 13px; }
+.btn-primary { background: var(--accent); color: white; }
+.btn-primary:hover { opacity: 0.9; }
+.btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.checkbox-group { display: flex; gap: 12px; align-items: center; }
+.checkbox-group label { display: flex; align-items: center; gap: 4px; font-size: 13px; cursor: pointer; }
+
+.stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; margin-bottom: 20px; }
+.stat { background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius); padding: 12px; text-align: center; }
+.stat-label { font-size: 11px; color: var(--text-muted); margin-bottom: 4px; text-transform: uppercase; }
+.stat-value { font-size: 1.2rem; font-weight: 700; }
+.stat-value.green { color: var(--green); }
+.stat-value.red { color: var(--red); }
+
+.results-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.results-table th { background: var(--bg-tertiary); padding: 8px 10px; text-align: left; font-weight: 600; color: var(--text-muted); border-bottom: 2px solid var(--border-color); position: sticky; top: 0; }
+.results-table td { padding: 6px 10px; border-bottom: 1px solid var(--border-color); }
+.results-table tr:hover { background: var(--bg-hover); }
+.badge { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 11px; font-weight: 600; }
+.badge-buy { background: var(--green-bg); color: var(--green); }
+.badge-sell { background: var(--red-bg); color: var(--red); }
+.badge-tp { background: var(--green-bg); color: var(--green); }
+.badge-sl { background: var(--red-bg); color: var(--red); }
+.badge-exp { background: var(--yellow-bg); color: var(--yellow); }
+
+.loading { text-align: center; padding: 40px; color: var(--text-muted); }
+.spinner { display: inline-block; width: 24px; height: 24px; border: 3px solid var(--border-color); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.breakdown { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 20px; }
+.breakdown-card { background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius); padding: 12px; }
+.breakdown-title { font-size: 12px; font-weight: 700; color: var(--text-muted); margin-bottom: 8px; text-transform: uppercase; }
+.breakdown-row { display: flex; justify-content: space-between; padding: 4px 0; font-size: 12px; border-bottom: 1px solid var(--bg-tertiary); }
+</style>
+</head>
+<body>
+<!-- Sidebar -->
+<nav class="sidebar">
+    <div class="sidebar-logo">
+        <img src="/static/images/logo.png" alt="BS Algo" style="height:38px;width:38px;object-fit:contain;border-radius:50%;">
+    </div>
+    <div id="planBadge" style="padding:4px 16px;display:none;">
+        <span id="planBadgeText" style="display:inline-block;padding:3px 10px;border-radius:10px;font-size:11px;font-weight:600;background:var(--accent-light);color:var(--accent);"></span>
+    </div>
+    <div class="sidebar-nav">
+        <a href="/" class="nav-item"><span class="icon">&#9707;</span> Dashboard</a>
+        <a href="/orders" class="nav-item"><span class="icon">&#9783;</span> Orders</a>
+        <a href="/settings" class="nav-item"><span class="icon">&#9881;</span> Settings</a>
+        <a href="/backtest" class="nav-item active"><span class="icon">&#9881;</span> Backtest</a>
+        <a href="/pricing" class="nav-item"><span class="icon">&#9670;</span> Pricing</a>
+    </div>
+    <div class="sidebar-footer">
+        <div class="sidebar-status">
+            <span class="status-dot" id="brokerStatus"></span>
+            <span id="brokerStatusText">AngelOne: Not Connected</span>
+        </div>
+        <div class="theme-toggle" onclick="toggleTheme()">
+            <span id="themeLabel">Light Mode</span>
+            <div class="theme-toggle-switch"></div>
+        </div>
+        <div style="padding:6px 0;">
+            <a href="#" onclick="logout()" style="font-size:12px;color:var(--text-muted);text-decoration:none;">Logout</a>
+        </div>
+    </div>
+</nav>
+
+<main class="main">
+    <div class="page-title">Backtest</div>
+
+    <!-- Controls -->
+    <div class="card" style="margin-bottom:16px;">
+        <div class="controls">
+            <div class="control-group">
+                <label>From</label>
+                <input type="date" id="btDate">
+            </div>
+            <div class="control-group">
+                <label>To</label>
+                <input type="date" id="btDateTo">
+            </div>
+            <div class="control-group">
+                <label>Mode</label>
+                <select id="btMode">
+                    <option value="Scalping">Scalping</option>
+                    <option value="Swing">Swing</option>
+                    <option value="Positional">Positional</option>
+                </select>
+            </div>
+            <div class="control-group">
+                <label>R:R</label>
+                <select id="btRR">
+                    <option value="1.5">1:1.5</option>
+                    <option value="1.7">1:1.7</option>
+                    <option value="2.0">1:2.0</option>
+                    <option value="2.5">1:2.5</option>
+                    <option value="3.0" selected>1:3.0</option>
+                </select>
+            </div>
+            <div class="control-group">
+                <label>Timeframe</label>
+                <select id="btTF">
+                    <option value="1">1 min</option>
+                    <option value="3">3 min</option>
+                    <option value="5" selected>5 min</option>
+                    <option value="15">15 min</option>
+                </select>
+            </div>
+            <div class="control-group">
+                <label>Lots</label>
+                <select id="btLots">
+                    <option value="1" selected>1 lot</option>
+                    <option value="2">2 lots</option>
+                    <option value="3">3 lots</option>
+                    <option value="5">5 lots</option>
+                    <option value="10">10 lots</option>
+                </select>
+            </div>
+            <div class="control-group">
+                <label>Max Loss/Trade %</label>
+                <input type="number" id="btMaxLossTradePct" value="0" step="0.5" min="0" max="100" style="width:70px;" placeholder="0=off">
+            </div>
+            <div class="control-group">
+                <label>Indices</label>
+                <div class="checkbox-group" id="indicesCheckboxes">
+                    <span style="color:var(--text-muted);font-size:12px;">Loading...</span>
+                </div>
+            </div>
+            <button class="btn btn-primary" id="btnRun" onclick="runBacktest()">Run Backtest</button>
+        </div>
+    </div>
+
+
+    <!-- Summary Stats -->
+    <div class="stats" id="statsGrid" style="display:none;">
+        <div class="stat"><div class="stat-label">Signals</div><div class="stat-value" id="stTotal">-</div></div>
+        <div class="stat"><div class="stat-label">TP Hit</div><div class="stat-value green" id="stTP">-</div></div>
+        <div class="stat"><div class="stat-label">SL Hit</div><div class="stat-value red" id="stSL">-</div></div>
+        <div class="stat"><div class="stat-label">EOD Exit</div><div class="stat-value" id="stEOD">-</div></div>
+        <div class="stat"><div class="stat-label">Win Rate</div><div class="stat-value" id="stWR">-</div></div>
+        <div class="stat"><div class="stat-label">Net Points</div><div class="stat-value" id="stPts">-</div></div>
+        <div class="stat"><div class="stat-label">Gross P&L</div><div class="stat-value" id="stGross">-</div></div>
+        <div class="stat"><div class="stat-label">Charges</div><div class="stat-value red" id="stCharges">-</div></div>
+        <div class="stat"><div class="stat-label">Net P&L</div><div class="stat-value" id="stNet">-</div></div>
+    </div>
+
+    <!-- Breakdown -->
+    <div class="breakdown" id="breakdownGrid" style="display:none;">
+        <div class="breakdown-card">
+            <div class="breakdown-title">Per Index</div>
+            <div id="perIndex"></div>
+        </div>
+        <div class="breakdown-card">
+            <div class="breakdown-title">Per Signal Path</div>
+            <div id="perPath"></div>
+        </div>
+    </div>
+
+    <!-- Per-Day Breakdown -->
+    <div class="card" id="perDayCard" style="display:none;margin-bottom:16px;">
+        <div style="font-size:13px;font-weight:700;margin-bottom:8px;">Daily Breakdown</div>
+        <div style="max-height:300px;overflow-y:auto;">
+            <table class="results-table">
+                <thead>
+                    <tr><th>Date</th><th>Signals</th><th>TP</th><th>SL</th><th>Win Rate</th><th>Points</th><th>Est. P&L</th><th>Capital Used</th><th>Day ROI</th></tr>
+                </thead>
+                <tbody id="perDayBody"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Results Table -->
+    <div class="card" id="resultsCard" style="display:none;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+            <span style="font-size:13px;font-weight:700;">Signal Details</span>
+            <button class="btn btn-primary" onclick="exportCSV()" style="font-size:12px;padding:5px 14px;">Export CSV</button>
+        </div>
+        <div style="max-height:500px;overflow-y:auto;">
+            <table class="results-table">
+                <thead>
+                    <tr>
+                        <th>#</th><th>Entry Time</th><th>Exit Time</th><th>Index</th><th>Dir</th><th>Strike</th><th>Path</th>
+                        <th>Conf%</th><th>Opt Entry</th><th>Opt SL</th><th>Opt TP</th><th>Qty</th>
+                        <th>Result</th><th>Opt Exit</th><th>Idx Pts</th><th>P&L (Rs)</th><th>Bars</th>
+                    </tr>
+                </thead>
+                <tbody id="resultsBody"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Loading -->
+    <div class="loading" id="loadingDiv" style="display:none;">
+        <div class="spinner"></div>
+        <div style="margin-top:12px;">Running backtest... Multi-day ranges may take 1-2 minutes per index.</div>
+    </div>
+
+    <!-- Empty state -->
+    <div class="card" id="emptyState">
+        <div style="text-align:center;padding:40px;color:var(--text-muted);">
+            Select date and parameters, then click <b>Run Backtest</b> to test your strategy on historical data.
+        </div>
+    </div>
+</main>
+
+<script>
+// Theme
+var saved = localStorage.getItem('theme') || 'light';
+if (saved === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
+var themeLabel = document.getElementById('themeLabel');
+if (themeLabel) themeLabel.textContent = saved === 'dark' ? 'Dark Mode' : 'Light Mode';
+function toggleTheme() {
+    var isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+    document.documentElement.setAttribute('data-theme', isDark ? 'light' : 'dark');
+    localStorage.setItem('theme', isDark ? 'light' : 'dark');
+    var label = document.getElementById('themeLabel');
+    if (label) label.textContent = isDark ? 'Light Mode' : 'Dark Mode';
+}
+
+// Load indices dynamically from config
+fetch('/api/indices').then(function(r){ return r.json(); }).then(function(data) {
+    var container = document.getElementById('indicesCheckboxes');
+    var html = '';
+    var indices = data.indices || data;
+    if (Array.isArray(indices)) {
+        indices.forEach(function(idx) {
+            var sym = idx.symbol || idx.name || idx;
+            var enabled = idx.enabled !== false;
+            if (enabled) {
+                html += '<label><input type="checkbox" value="' + sym + '" checked> ' + sym + '</label>';
+            }
+        });
+    } else if (typeof indices === 'object') {
+        for (var sym in indices) {
+            var cfg = indices[sym];
+            if (cfg.enabled !== false) {
+                html += '<label><input type="checkbox" value="' + sym + '" checked> ' + sym + '</label>';
+            }
+        }
+    }
+    container.innerHTML = html || '<span style="color:var(--text-muted)">No indices configured</span>';
+}).catch(function() {
+    document.getElementById('indicesCheckboxes').innerHTML =
+        '<label><input type="checkbox" value="NIFTY" checked> NIFTY</label>' +
+        '<label><input type="checkbox" value="BANKNIFTY" checked> BANKNIFTY</label>';
+});
+
+// Default dates: last 5 trading days
+var yesterday = new Date();
+yesterday.setDate(yesterday.getDate() - 1);
+document.getElementById('btDateTo').value = yesterday.toISOString().split('T')[0];
+var weekAgo = new Date();
+weekAgo.setDate(weekAgo.getDate() - 7);
+document.getElementById('btDate').value = weekAgo.toISOString().split('T')[0];
+
+function formatINR(v) {
+    if (v == null) return '--';
+    var prefix = v < 0 ? '-' : '';
+    return prefix + '\u20B9' + Math.abs(v).toLocaleString('en-IN', {maximumFractionDigits: 0});
+}
+
+async function runBacktest() {
+    var btn = document.getElementById('btnRun');
+    btn.disabled = true;
+    btn.textContent = 'Running...';
+
+    document.getElementById('emptyState').style.display = 'none';
+    document.getElementById('statsGrid').style.display = 'none';
+    document.getElementById('breakdownGrid').style.display = 'none';
+    document.getElementById('perDayCard').style.display = 'none';
+    document.getElementById('resultsCard').style.display = 'none';
+    document.getElementById('loadingDiv').style.display = 'block';
+
+    var indices = [];
+    document.querySelectorAll('.checkbox-group input:checked').forEach(function(cb) {
+        indices.push(cb.value);
+    });
+
+    try {
+        var res = await fetch('/api/backtest', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({
+                date_from: document.getElementById('btDate').value,
+                date_to: document.getElementById('btDateTo').value,
+                mode: document.getElementById('btMode').value,
+                rr: parseFloat(document.getElementById('btRR').value),
+                timeframe: parseInt(document.getElementById('btTF').value),
+                lots: parseInt(document.getElementById('btLots').value),
+                max_loss_per_trade_pct: parseFloat(document.getElementById('btMaxLossTradePct').value) || 0,
+                indices: indices,
+            })
+        });
+        var data = await res.json();
+        if (data.detail) {
+            alert('Error: ' + data.detail);
+            return;
+        }
+        renderResults(data);
+    } catch (e) {
+        alert('Backtest failed: ' + e.message);
+    } finally {
+        document.getElementById('loadingDiv').style.display = 'none';
+        btn.disabled = false;
+        btn.textContent = 'Run Backtest';
+    }
+}
+
+function renderResults(data) {
+    _lastBacktestData = data;  // store for CSV export
+    var s = data.summary;
+    var signals = data.signals;
+
+    // Stats
+    document.getElementById('stTotal').textContent = s.total;
+    document.getElementById('stTP').textContent = s.tp;
+    document.getElementById('stSL').textContent = s.sl;
+    document.getElementById('stEOD').textContent = s.eod_exit || 0;
+    var wrEl = document.getElementById('stWR');
+    wrEl.textContent = s.win_rate + '%';
+    wrEl.className = 'stat-value ' + (s.win_rate >= 50 ? 'green' : s.win_rate >= 37 ? '' : 'red');
+    var ptsEl = document.getElementById('stPts');
+    ptsEl.textContent = (s.net_points >= 0 ? '+' : '') + s.net_points;
+    ptsEl.className = 'stat-value ' + (s.net_points >= 0 ? 'green' : 'red');
+    document.getElementById('stGross').textContent = formatINR(s.gross_rs);
+    document.getElementById('stGross').className = 'stat-value ' + (s.gross_rs >= 0 ? 'green' : 'red');
+    document.getElementById('stCharges').textContent = '-' + formatINR(s.charges_rs);
+    var netEl = document.getElementById('stNet');
+    netEl.textContent = formatINR(s.net_rs);
+    netEl.className = 'stat-value ' + (s.net_rs >= 0 ? 'green' : 'red');
+
+    document.getElementById('statsGrid').style.display = 'grid';
+
+    // Per index breakdown
+    var piHtml = '';
+    if (s.per_index) {
+        for (var idx in s.per_index) {
+            var pi = s.per_index[idx];
+            piHtml += '<div class="breakdown-row"><span>' + idx + '</span><span>' +
+                pi.signals + ' sig | WR: ' + pi.win_rate + '% | ' +
+                '<span style="color:' + (pi.points >= 0 ? 'var(--green)' : 'var(--red)') + '">' +
+                (pi.points >= 0 ? '+' : '') + pi.points + ' pts</span></span></div>';
+        }
+    }
+    document.getElementById('perIndex').innerHTML = piHtml || '<div style="color:var(--text-muted)">No data</div>';
+
+    // Per path breakdown
+    var ppHtml = '';
+    if (s.per_path) {
+        for (var path in s.per_path) {
+            var pp = s.per_path[path];
+            ppHtml += '<div class="breakdown-row"><span>' + path + '</span><span>' +
+                pp.signals + ' sig | WR: ' + pp.win_rate + '% | ' +
+                '<span style="color:' + (pp.points >= 0 ? 'var(--green)' : 'var(--red)') + '">' +
+                (pp.points >= 0 ? '+' : '') + pp.points + ' pts</span></span></div>';
+        }
+    }
+    document.getElementById('perPath').innerHTML = ppHtml || '<div style="color:var(--text-muted)">No data</div>';
+
+    document.getElementById('breakdownGrid').style.display = 'grid';
+
+    // Per-day breakdown
+    if (s.per_day && s.per_day.length > 1) {
+        var pdBody = document.getElementById('perDayBody');
+        pdBody.innerHTML = s.per_day.map(function(day) {
+            var wrCls = day.win_rate >= 50 ? 'color:var(--green)' : day.win_rate >= 37 ? '' : 'color:var(--red)';
+            var ptsCls = day.points >= 0 ? 'color:var(--green)' : 'color:var(--red)';
+            var capUsed = day.capital_used || 0;
+            var dayRoi = capUsed > 0 ? (day.rs / capUsed * 100) : 0;
+            var roiCls = dayRoi >= 0 ? 'color:var(--green)' : 'color:var(--red)';
+            return '<tr>' +
+                '<td>' + day.date + '</td>' +
+                '<td>' + day.signals + '</td>' +
+                '<td style="color:var(--green)">' + day.tp + '</td>' +
+                '<td style="color:var(--red)">' + day.sl + '</td>' +
+                '<td style="' + wrCls + ';font-weight:700;">' + day.win_rate + '%</td>' +
+                '<td style="' + ptsCls + ';font-weight:700;">' + (day.points >= 0 ? '+' : '') + day.points + '</td>' +
+                '<td style="' + ptsCls + ';font-weight:700;">' + formatINR(day.rs) + '</td>' +
+                '<td>' + formatINR(capUsed) + '</td>' +
+                '<td style="' + roiCls + ';font-weight:700;">' + (dayRoi >= 0 ? '+' : '') + dayRoi.toFixed(1) + '%</td>' +
+                '</tr>';
+        }).join('');
+        // Add total row
+        var totPts = s.per_day.reduce(function(a, d) { return a + d.points; }, 0);
+        var totRs = s.per_day.reduce(function(a, d) { return a + d.rs; }, 0);
+        var maxCap = Math.max.apply(null, s.per_day.map(function(d) { return d.capital_used || 0; }));
+        var totCls = totPts >= 0 ? 'color:var(--green)' : 'color:var(--red)';
+        var totRoi = maxCap > 0 ? (totRs / maxCap * 100) : 0;
+        pdBody.innerHTML += '<tr style="font-weight:700;border-top:2px solid var(--border-color);">' +
+            '<td>TOTAL (' + s.per_day.length + ' days)</td><td>' + s.total + '</td>' +
+            '<td style="color:var(--green)">' + s.tp + '</td><td style="color:var(--red)">' + s.sl + '</td>' +
+            '<td style="' + (s.win_rate >= 50 ? 'color:var(--green)' : '') + '">' + s.win_rate + '%</td>' +
+            '<td style="' + totCls + '">' + (totPts >= 0 ? '+' : '') + totPts.toFixed(1) + '</td>' +
+            '<td style="' + totCls + '">' + formatINR(totRs) + '</td>' +
+            '<td>Peak: ' + formatINR(maxCap) + '</td>' +
+            '<td style="' + totCls + '">' + (totRoi >= 0 ? '+' : '') + totRoi.toFixed(1) + '%</td></tr>';
+        document.getElementById('perDayCard').style.display = 'block';
+    }
+
+    // Signals table
+    var tbody = document.getElementById('resultsBody');
+    tbody.innerHTML = signals.map(function(sig, i) {
+        var dirCls = sig.dir === 'BUY' ? 'badge-buy' : 'badge-sell';
+        var resCls = sig.result === 'TP HIT' ? 'badge-tp' : sig.result === 'SL HIT' ? 'badge-sl' : 'badge-exp';
+        if (sig.result === 'EOD EXIT') resCls = (sig.opt_pnl || 0) >= 0 ? 'badge-tp' : 'badge-sl';
+        var ptsCls = sig.points >= 0 ? 'color:var(--green)' : 'color:var(--red)';
+        var pnlCls = (sig.opt_pnl || 0) >= 0 ? 'color:var(--green)' : 'color:var(--red)';
+        var exitT = sig.exit_time ? sig.exit_time.substring(11, 19) : '-';
+        return '<tr>' +
+            '<td>' + (i + 1) + '</td>' +
+            '<td style="white-space:nowrap;font-size:11px;">' + sig.time.substring(0, 10) + '<br>' + sig.time.substring(11, 19) + '</td>' +
+            '<td style="white-space:nowrap;font-size:11px;">' + (sig.exit_time ? sig.exit_time.substring(0, 10) + '<br>' + exitT : '-') + '</td>' +
+            '<td>' + sig.index + '</td>' +
+            '<td><span class="badge ' + dirCls + '">' + sig.dir + '</span></td>' +
+            '<td style="font-size:11px;">' + (sig.strike || '-') + '</td>' +
+            '<td>' + sig.path + '</td>' +
+            '<td>' + sig.conf + '%</td>' +
+            '<td>\u20B9' + (sig.opt_entry || 0).toFixed(2) + '</td>' +
+            '<td>\u20B9' + (sig.opt_sl || 0).toFixed(2) + '</td>' +
+            '<td>\u20B9' + (sig.opt_tp || 0).toFixed(2) + '</td>' +
+            '<td>' + (sig.qty || '-') + '</td>' +
+            '<td><span class="badge ' + resCls + '">' + sig.result + '</span></td>' +
+            '<td>\u20B9' + (sig.opt_exit || 0).toFixed(2) + '</td>' +
+            '<td style="' + ptsCls + ';">' + (sig.points >= 0 ? '+' : '') + sig.points.toFixed(1) + '</td>' +
+            '<td style="' + pnlCls + ';font-weight:700;">' + formatINR(sig.opt_pnl || 0) + '</td>' +
+            '<td>' + (sig.bars_held >= 0 ? sig.bars_held : '-') + '</td>' +
+            '</tr>';
+    }).join('');
+
+    document.getElementById('resultsCard').style.display = 'block';
+}
+
+// Plan badge, admin link, broker status, logout
+fetch('/api/auth/status').then(function(r){return r.json();}).then(function(d){
+    if(d.logged_in && d.plan){
+        var badge = document.getElementById('planBadge');
+        var text = document.getElementById('planBadgeText');
+        if(badge && text){ text.textContent = d.plan; badge.style.display = 'block'; }
+    }
+    if(d.role === 'admin' || d.role === 'super_admin') {
+        var nav = document.querySelector('.sidebar-nav');
+        if(nav && !document.getElementById('adminNavLink')) {
+            var link = document.createElement('a');
+            link.id = 'adminNavLink';
+            link.href = '/admin';
+            link.className = 'nav-item';
+            link.innerHTML = '<span class="icon">&#9881;</span> Admin Panel';
+            nav.appendChild(link);
+        }
+    }
+}).catch(function(){});
+
+// WebSocket for broker status
+try {
+    var ws = new WebSocket('ws://' + location.host + '/ws');
+    ws.onmessage = function(evt) {
+        try {
+            var msg = JSON.parse(evt.data);
+            if (msg.type === 'update' && msg.connected !== undefined) {
+                document.getElementById('brokerStatus').className = 'status-dot ' + (msg.connected ? 'connected' : 'disconnected');
+                document.getElementById('brokerStatusText').textContent = 'AngelOne: ' + (msg.connected ? 'Connected' : 'Not Connected');
+            }
+        } catch(e) {}
+    };
+} catch(e) {}
+
+// CSV Export
+var _lastBacktestData = null;
+
+function exportCSV() {
+    if (!_lastBacktestData || !_lastBacktestData.signals) { alert('Run a backtest first'); return; }
+    var sigs = _lastBacktestData.signals;
+    var rows = [['#','Entry Date','Entry Time','Exit Date','Exit Time','Index','Direction','Strike','Path',
+                 'Confluence%','Opt Entry','Opt SL','Opt TP','Opt Exit','Qty','Result','Index Points','P&L (Rs)','Bars Held'].join(',')];
+    sigs.forEach(function(s, i) {
+        rows.push([
+            i + 1,
+            s.time ? s.time.substring(0,10) : '',
+            s.time ? s.time.substring(11,19) : '',
+            s.exit_time ? s.exit_time.substring(0,10) : '',
+            s.exit_time ? s.exit_time.substring(11,19) : '',
+            s.index, s.dir, '"' + (s.strike || '') + '"', s.path,
+            s.conf, (s.opt_entry||0).toFixed(2), (s.opt_sl||0).toFixed(2), (s.opt_tp||0).toFixed(2),
+            (s.opt_exit||0).toFixed(2),
+            s.qty || '', s.result, s.points, s.opt_pnl || 0, s.bars_held >= 0 ? s.bars_held : ''
+        ].join(','));
+    });
+    // Add summary
+    var sm = _lastBacktestData.summary;
+    rows.push('');
+    rows.push('SUMMARY');
+    rows.push('Total Signals,' + sm.total);
+    rows.push('TP Hit,' + sm.tp);
+    rows.push('SL Hit,' + sm.sl);
+    rows.push('EOD Exit,' + (sm.eod_exit || 0));
+    rows.push('Win Rate,' + sm.win_rate + '%');
+    rows.push('Net Points,' + sm.net_points);
+    rows.push('Gross P&L,' + sm.gross_rs);
+    rows.push('Charges,' + sm.charges_rs);
+    rows.push('Net P&L,' + sm.net_rs);
+
+    var blob = new Blob([rows.join('\n')], {type: 'text/csv'});
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = 'backtest_' + (sm.date || 'results').replace(/\s/g, '_') + '.csv';
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function() { document.body.removeChild(a); URL.revokeObjectURL(url); }, 1000);
+}
+
+window.logout = function() {
+    fetch('/api/auth/logout', {method:'POST'}).then(function(){
+        window.location.href = '/activation';
+    });
+};
+</script>
+</body>
+</html>

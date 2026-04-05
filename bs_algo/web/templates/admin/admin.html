@@ -201,7 +201,7 @@ select:focus, input:focus { border-color: var(--accent); }
 
 <!-- ═══════════════════════════ Sidebar ═══════════════════════════ -->
 <aside class="sidebar">
-    <div class="sidebar-logo"><span class="dot"></span> BS Algo Trader</div>
+    <div class="sidebar-logo"><img src="/static/images/logo.png" alt="BS Algo Trader" style="height:38px;width:38px;object-fit:contain;border-radius:50%;"></div>
     <div id="planBadge" style="padding:4px 16px;display:none;">
         <span id="planBadgeText" style="display:inline-block;padding:3px 10px;border-radius:10px;font-size:11px;font-weight:600;background:var(--accent-light);color:var(--accent);"></span>
     </div>
@@ -209,6 +209,7 @@ select:focus, input:focus { border-color: var(--accent); }
         <a href="/" class="nav-item"><span class="icon">&#9707;</span> Dashboard</a>
         <a href="/orders" class="nav-item"><span class="icon">&#9783;</span> Orders</a>
         <a href="/settings" class="nav-item"><span class="icon">&#9881;</span> Settings</a>
+        <a href="/backtest" class="nav-item"><span class="icon">&#9881;</span> Backtest</a>
         <a href="/pricing" class="nav-item"><span class="icon">&#9670;</span> Pricing</a>
         <a href="/admin" class="nav-item active"><span class="icon">&#9881;</span> Admin Panel</a>
     </div>
@@ -440,13 +441,17 @@ select:focus, input:focus { border-color: var(--accent); }
     'use strict';
 
     // ───────────────────── Theme ─────────────────────
-    var savedTheme = localStorage.getItem('bs_algo_theme') || 'light';
+    var savedTheme = localStorage.getItem('theme') || 'light';
     if (savedTheme === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
     window.toggleTheme = function() {
         var isDark = document.documentElement.getAttribute('data-theme') === 'dark';
         document.documentElement.setAttribute('data-theme', isDark ? 'light' : 'dark');
-        localStorage.setItem('bs_algo_theme', isDark ? 'light' : 'dark');
+        localStorage.setItem('theme', isDark ? 'light' : 'dark');
+        var label = document.getElementById('themeLabel');
+        if (label) label.textContent = isDark ? 'Light Mode' : 'Dark Mode';
     };
+    var themeLabel = document.getElementById('themeLabel');
+    if (themeLabel) themeLabel.textContent = savedTheme === 'dark' ? 'Dark Mode' : 'Light Mode';
 
     // ───────────────────── Helpers ─────────────────────
     var AVATAR_COLORS = ['#6B4FE0','#0078B4','#00874E','#C4305A','#9A6800','#E04F8B','#4F8BE0','#E0804F'];
