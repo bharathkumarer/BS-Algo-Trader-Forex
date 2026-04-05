@@ -19,7 +19,8 @@ if errorlevel 1 (
 
 echo  Installing / updating dependencies...
 echo.
-pip install fastapi uvicorn pandas pandas-ta mibian smartapi-python pyotp cryptography websockets aiofiles jinja2 python-multipart
+python -m pip install fastapi uvicorn pandas mibian smartapi-python pyotp cryptography websockets aiofiles jinja2 python-multipart
+python -m pip install pandas-ta --index-url https://pypi.org/simple/ || python -m pip install git+https://github.com/twopirllc/pandas-ta.git@main
 echo  Dependencies ready.
 echo.
 echo  Starting server...
