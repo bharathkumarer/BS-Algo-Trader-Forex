@@ -16,7 +16,7 @@ from pathlib import Path
 from datetime import datetime
 
 import uvicorn
-
+# This is a demo
 
 def get_base_dir() -> str:
     """Get the base directory (works for both dev and PyInstaller)."""
