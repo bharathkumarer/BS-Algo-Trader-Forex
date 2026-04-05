@@ -89,7 +89,8 @@
       "Bash(grep -E 800[0-9])",
       "Bash(powershell -c \"Get-NetTCPConnection -State Listen | Where-Object {$_calPort -ge 8000 -and $_calPort -le 8100} | Select-Object LocalPort,OwningProcess\")",
       "Bash(powershell -c \"Get-NetTCPConnection -State Listen | Where-Object {\\\\$_.LocalPort -ge 5000 -and \\\\$_.LocalPort -le 9000} | Select-Object LocalPort\" 2>/dev/null)",
-      "Bash(py -c \":*)"
+      "Bash(py -c \":*)",
+      "Bash(find 'C:\\\\Users\\\\Bhara\\\\OneDrive\\\\Documents\\\\Test SM\\\\VS1 - new try - index' -type f -name *.spec)"
     ]
   }
 }

@@ -10,7 +10,7 @@ Automated options trading app for Indian indices (Nifty 50, Bank Nifty, etc.) us
 - **Broker API:** AngelOne SmartAPI (`smartapi-python`)
 - **Indicators:** `pandas_ta` + custom (UT Bot, market structure)
 - **Greeks:** `mibian` (Black-Scholes)
-- **Packaging:** PyInstaller
+- **Deployment:** Web app (FastAPI served via Uvicorn, accessed via browser)
 
 ## Project Structure
 ```
@@ -59,14 +59,11 @@ See `docs/superpowers/specs/2026-03-27-bs-algo-trader-design.md`
 ## Commands
 ```bash
 # Install dependencies
-pip install fastapi uvicorn pandas pandas_ta mibian smartapi-python pyotp cryptography websockets aiofiles jinja2 python-multipart pywebview
+pip install -r requirements.txt
 
-# Run development
+# Run (browser opens automatically)
 python bs_algo/main.py
 
 # Run tests
 pytest tests/ -v
-
-# Build .exe
-pyinstaller bs_algo/main.py --name BS_Algo --onedir
 ```

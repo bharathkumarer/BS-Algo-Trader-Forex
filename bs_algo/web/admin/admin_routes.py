@@ -249,7 +249,7 @@ def create_admin_router(state, templates: Jinja2Templates) -> APIRouter:
             uid = user.get("uid", "")
             devices = _get_user_devices(headers, uid)
             user["devices_count"] = len(devices)
-            user["devices_max"] = 999 if user.get("role") in ("admin", "super_admin") else 2
+            user["devices_max"] = 999 if user.get("role") in ("admin", "super_admin") else 1
 
         return {"users": users}
 

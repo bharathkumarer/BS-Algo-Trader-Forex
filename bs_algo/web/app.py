@@ -1574,6 +1574,7 @@ def create_app(state: AppState = None) -> FastAPI:
 
     @app.post("/api/mode/live")
     async def api_mode_live(body: ModeSwitch):
+        from bs_algo.licensing.license_gate import license_gate
         try:
             if not body.confirmation:
                 return {
@@ -1581,10 +1582,10 @@ def create_app(state: AppState = None) -> FastAPI:
                     "message": "Send confirmation: true to switch to LIVE mode. Real money will be used!",
                     "requires_confirmation": True,
                 }
-            if not state.angel_client.is_connected:
+            if not license_gate.is_live_trading_allowed():
                 raise HTTPException(
-                    status_code=400,
-                    detail="Connect to AngelOne before switching to live mode",
+                    status_code=403,
+                    detail="upgrade_required",
                 )
             if state.position_manager.open_count > 0:
                 raise HTTPException(

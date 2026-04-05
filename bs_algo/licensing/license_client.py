@@ -245,9 +245,9 @@ class LicenseClient:
     # ------------------------------------------------------------------
 
     def register_device(self, fingerprint: str, device_name: str) -> dict:
-        """Register a device, dedup by fingerprint, enforce max-2 limit.
+        """Register a device, dedup by fingerprint, enforce max-1 limit.
 
-        Returns ``{"ok": True/False, "devices_used": N, "devices_max": 2}``.
+        Returns ``{"ok": True/False, "devices_used": N, "devices_max": 1}``.
         """
         base = f"{FIRESTORE_BASE_URL}/devices/{self.uid}/active_devices"
         headers = self._auth_headers()
@@ -257,7 +257,7 @@ class LicenseClient:
             # --- Fetch user profile to check role ----------------------
             profile = self.get_user_profile()
             is_admin = profile is not None and profile.get("role") == "admin"
-            max_devices = 999 if is_admin else 2
+            max_devices = 999 if is_admin else 1
 
             # --- List existing devices ---------------------------------
             resp = requests.get(base, headers=headers, timeout=15)
@@ -324,4 +324,4 @@ class LicenseClient:
 
         except requests.RequestException as exc:
             log.exception("register_device() network error")
-            return {"ok": False, "devices_used": 0, "devices_max": 2}
+            return {"ok": False, "devices_used": 0, "devices_max": 1}

@@ -686,7 +686,16 @@ button { cursor: pointer; font-family: inherit; }
       method: "POST",
       headers: {"Content-Type": "application/json"},
       body: JSON.stringify({confirmation: true})
-    }).then(r => r.json()).then(data => {
+    }).then(r => {
+      if (r.status === 403) {
+        if (confirm("Live trading requires a paid subscription.\n\nView subscription plans?")) {
+          window.location.href = "/pricing";
+        }
+        return null;
+      }
+      return r.json();
+    }).then(data => {
+      if (!data) return;
       if (data.ok) applyMode(data.mode);
       else alert(data.detail || "Mode switch failed");
     }).catch(e => alert("Error: " + e.message));
@@ -1333,6 +1342,17 @@ button { cursor: pointer; font-family: inherit; }
       }
     }
   }).catch(function(){});
+
+  // Auto-refresh plan from server every 60s so admin plan changes reflect without restart
+  setInterval(function() {
+    fetch('/api/auth/refresh', {method: 'POST'}).then(function(r){return r.json();}).then(function(d){
+      if (d.ok && d.plan) {
+        var badge = document.getElementById('planBadge');
+        var text = document.getElementById('planBadgeText');
+        if (badge && text) { text.textContent = d.plan; badge.style.display = 'block'; }
+      }
+    }).catch(function(){});
+  }, 60000);
 
   window.logout = function() {
     fetch('/api/auth/logout', {method:'POST'}).then(function(){
