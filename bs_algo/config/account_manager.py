@@ -68,8 +68,9 @@ class AccountManager:
         client_id: str,
         pin: str,
         totp_key: str,
-        api_key: str,
+        api_key: str = "",
         default_lots: int = 1,
+        broker_type: str = "angel",
     ) -> str:
         """Add a new account. Returns account_id."""
         account_id = client_id  # Use client_id as the account identifier
@@ -80,6 +81,7 @@ class AccountManager:
             "totp_key": totp_key,
             "api_key": api_key,
             "default_lots": default_lots,
+            "broker_type": broker_type,
         }
         self._save_accounts()
 
@@ -132,6 +134,7 @@ class AccountManager:
                     "client_id": acc["client_id"],
                     "is_active": aid == self.active_account_id,
                     "default_lots": acc.get("default_lots", 1),
+                    "broker_type": acc.get("broker_type", "angel"),
                 }
             )
         return result

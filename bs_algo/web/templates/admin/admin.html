@@ -216,7 +216,7 @@ select:focus, input:focus { border-color: var(--accent); }
     <div class="sidebar-footer">
         <div class="sidebar-status">
             <span class="status-dot" id="brokerStatus"></span>
-            <span id="brokerStatusText">AngelOne: Not Connected</span>
+            <span id="brokerStatusText">Broker: Not Connected</span>
         </div>
         <div class="theme-toggle" onclick="toggleTheme()">
             <span id="themeLabel">Light Mode</span>
@@ -839,7 +839,7 @@ select:focus, input:focus { border-color: var(--accent); }
                     var dot = document.getElementById('brokerStatus');
                     var text = document.getElementById('brokerStatusText');
                     if (dot) dot.className = 'status-dot ' + (msg.connected ? 'connected' : 'disconnected');
-                    if (text) text.textContent = 'AngelOne: ' + (msg.connected ? 'Connected' : 'Not Connected');
+                    if (text) text.textContent = 'Broker: ' + (msg.connected ? 'Connected' : 'Not Connected');
                 }
             } catch(e) {}
         };

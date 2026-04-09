@@ -302,7 +302,7 @@
         <div class="sidebar-footer">
             <div class="sidebar-status">
                 <span class="status-dot" id="brokerStatus"></span>
-                <span id="brokerStatusText">AngelOne: Not Connected</span>
+                <span id="brokerStatusText">Broker: Not Connected</span>
             </div>
             <div class="theme-toggle" onclick="toggleTheme()">
                 <span id="themeLabel">Light Mode</span>
@@ -475,10 +475,10 @@
         var txt = document.getElementById('brokerStatusText');
         if(data.broker_connected) {
             dot.className = 'status-dot connected';
-            txt.textContent = 'AngelOne: Connected';
+            txt.textContent = 'Broker: Connected';
         } else {
             dot.className = 'status-dot disconnected';
-            txt.textContent = 'AngelOne: Not Connected';
+            txt.textContent = 'Broker: Not Connected';
         }
     }).catch(function(){});
 

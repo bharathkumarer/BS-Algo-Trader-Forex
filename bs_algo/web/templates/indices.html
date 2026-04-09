@@ -456,7 +456,7 @@
             <!-- Mode toggle on dashboard only -->
             <div class="sidebar-status">
                 <span class="status-dot" id="brokerStatus"></span>
-                <span id="brokerStatusText">AngelOne: Not Connected</span>
+                <span id="brokerStatusText">Broker: Not Connected</span>
             </div>
             <div class="theme-toggle" onclick="toggleTheme()">
                 <span id="themeLabel">Light Mode</span>
@@ -683,7 +683,7 @@
             let symbol = sel.value;
 
             if (symbol === 'custom') {
-                symbol = document.getElementById('customSymbol').value.trim().toUpperCase();
+                symbol = document.getElementById('customSymbol').value.trim();
                 if (!symbol) { showToast('Enter a symbol', true); return; }
             }
 
@@ -765,7 +765,7 @@
                         document.getElementById('brokerStatus').className =
                             'status-dot ' + (msg.connected ? 'connected' : 'disconnected');
                         document.getElementById('brokerStatusText').textContent =
-                            'AngelOne: ' + (msg.connected ? 'Connected' : 'Not Connected');
+                            'Broker: ' + (msg.connected ? 'Connected' : 'Not Connected');
                     }
                     if (msg.is_paper !== undefined) updateModeBadge(msg.is_paper);
                 } catch (e) {}

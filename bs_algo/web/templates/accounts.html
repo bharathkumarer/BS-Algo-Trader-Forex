@@ -462,7 +462,7 @@
             <!-- Mode toggle on dashboard only -->
             <div class="sidebar-status">
                 <span class="status-dot" id="brokerStatus"></span>
-                <span id="brokerStatusText">AngelOne: Not Connected</span>
+                <span id="brokerStatusText">Broker: Not Connected</span>
             </div>
             <div class="theme-toggle" onclick="toggleTheme()">
                 <span id="themeLabel">Light Mode</span>
@@ -501,23 +501,30 @@
         <div class="add-form" id="addAccountForm">
             <h2>Add New Account</h2>
             <div class="form-grid">
+                <div class="form-group full-width">
+                    <label>Broker</label>
+                    <select id="accBrokerType" onchange="toggleBrokerFields()">
+                        <option value="angel">AngelOne</option>
+                        <option value="mt5">Exness (MT5)</option>
+                    </select>
+                </div>
                 <div class="form-group">
                     <label>Account Name</label>
                     <input type="text" id="accName" placeholder="e.g. My Trading Account">
                 </div>
                 <div class="form-group">
-                    <label>Client ID</label>
+                    <label id="lblClientId">Client ID</label>
                     <input type="text" id="accClientId" placeholder="e.g. B12345">
                 </div>
                 <div class="form-group">
-                    <label>PIN</label>
+                    <label id="lblPin">PIN</label>
                     <input type="password" id="accPin" placeholder="4-digit PIN">
                 </div>
                 <div class="form-group">
-                    <label>TOTP Key (Secret)</label>
+                    <label id="lblTotp">TOTP Key (Secret)</label>
                     <input type="password" id="accTotp" placeholder="Base32 TOTP secret">
                 </div>
-                <div class="form-group">
+                <div class="form-group" id="grpApiKey">
                     <label>API Key</label>
                     <input type="password" id="accApiKey" placeholder="AngelOne API Key">
                 </div>
@@ -659,6 +666,28 @@
             document.getElementById('themeLabel').textContent = saved === 'dark' ? 'Dark Mode' : 'Light Mode';
         })();
 
+        // Broker field toggle
+        function toggleBrokerFields() {
+            const bt = document.getElementById('accBrokerType').value;
+            if (bt === 'mt5') {
+                document.getElementById('lblClientId').textContent = 'MT5 Login ID';
+                document.getElementById('accClientId').placeholder = 'e.g. 1234567';
+                document.getElementById('lblPin').textContent = 'MT5 Password';
+                document.getElementById('accPin').placeholder = 'MT5 Trading Password';
+                document.getElementById('lblTotp').textContent = 'MT5 Server';
+                document.getElementById('accTotp').placeholder = 'e.g. Exness-MT5Trial6';
+                document.getElementById('grpApiKey').style.display = 'none';
+            } else {
+                document.getElementById('lblClientId').textContent = 'Client ID';
+                document.getElementById('accClientId').placeholder = 'e.g. B12345';
+                document.getElementById('lblPin').textContent = 'PIN';
+                document.getElementById('accPin').placeholder = '4-digit PIN';
+                document.getElementById('lblTotp').textContent = 'TOTP Key (Secret)';
+                document.getElementById('accTotp').placeholder = 'Base32 TOTP secret';
+                document.getElementById('grpApiKey').style.display = 'flex';
+            }
+        }
+
         function showToast(msg, isError) {
             const toast = document.getElementById('toast');
             toast.textContent = msg;
@@ -743,17 +772,23 @@
 
         // Add account
         async function addAccount() {
+            const btype = document.getElementById('accBrokerType').value;
             const payload = {
                 name: document.getElementById('accName').value.trim(),
                 client_id: document.getElementById('accClientId').value.trim(),
                 pin: document.getElementById('accPin').value.trim(),
                 totp_key: document.getElementById('accTotp').value.trim(),
                 api_key: document.getElementById('accApiKey').value.trim(),
-                default_lots: parseInt(document.getElementById('accLots').value) || 1
+                default_lots: parseInt(document.getElementById('accLots').value) || 1,
+                broker_type: btype
             };
 
-            if (!payload.name || !payload.client_id || !payload.api_key) {
-                showToast('Name, Client ID and API Key are required', true);
+            if (!payload.name || !payload.client_id) {
+                showToast('Name and Client ID are required', true);
+                return;
+            }
+            if (btype === 'angel' && !payload.api_key) {
+                showToast('API Key is required for AngelOne', true);
                 return;
             }
 
@@ -776,6 +811,8 @@
         }
 
         function clearForm() {
+            document.getElementById('accBrokerType').value = 'angel';
+            toggleBrokerFields();
             ['accName', 'accClientId', 'accPin', 'accTotp', 'accApiKey'].forEach(id => {
                 document.getElementById(id).value = '';
             });
@@ -859,7 +896,7 @@
                         document.getElementById('brokerStatus').className =
                             'status-dot ' + (msg.connected ? 'connected' : 'disconnected');
                         document.getElementById('brokerStatusText').textContent =
-                            'AngelOne: ' + (msg.connected ? 'Connected' : 'Not Connected');
+                            'Broker: ' + (msg.connected ? 'Connected' : 'Not Connected');
                     }
                     if (msg.type === 'account_update') {
                         fetchAccounts();

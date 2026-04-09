@@ -507,7 +507,7 @@ button { cursor: pointer; font-family: inherit; }
         <!-- Mode toggle moved to top bar only -->
         <div class="sidebar-status">
             <span class="status-dot" id="brokerStatus"></span>
-            <span id="brokerStatusText">AngelOne: Not Connected</span>
+            <span id="brokerStatusText">Broker: Not Connected</span>
         </div>
         <div class="theme-toggle" onclick="toggleTheme()">
             <span id="themeLabel">Light Mode</span>
@@ -812,7 +812,7 @@ button { cursor: pointer; font-family: inherit; }
       var bDot = $("brokerStatus"), bText = $("brokerStatusText");
       if (bDot && bText) {
         bDot.className = "status-dot " + (msg.connected ? "connected" : "disconnected");
-        bText.textContent = "AngelOne: " + (msg.connected ? "Connected" : "Not Connected");
+        bText.textContent = "Broker: " + (msg.connected ? "Connected" : "Not Connected");
       }
       return;
     }

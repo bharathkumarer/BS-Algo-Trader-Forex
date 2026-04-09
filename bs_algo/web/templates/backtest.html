@@ -116,7 +116,7 @@ button { cursor: pointer; font-family: inherit; }
     <div class="sidebar-footer">
         <div class="sidebar-status">
             <span class="status-dot" id="brokerStatus"></span>
-            <span id="brokerStatusText">AngelOne: Not Connected</span>
+            <span id="brokerStatusText">Broker: Not Connected</span>
         </div>
         <div class="theme-toggle" onclick="toggleTheme()">
             <span id="themeLabel">Light Mode</span>
@@ -521,7 +521,7 @@ try {
             var msg = JSON.parse(evt.data);
             if (msg.type === 'update' && msg.connected !== undefined) {
                 document.getElementById('brokerStatus').className = 'status-dot ' + (msg.connected ? 'connected' : 'disconnected');
-                document.getElementById('brokerStatusText').textContent = 'AngelOne: ' + (msg.connected ? 'Connected' : 'Not Connected');
+                document.getElementById('brokerStatusText').textContent = 'Broker: ' + (msg.connected ? 'Connected' : 'Not Connected');
             }
         } catch(e) {}
     };

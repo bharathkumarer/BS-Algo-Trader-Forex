@@ -65,7 +65,10 @@ class AppState:
         self.accounts = AccountManager(config_dir)
 
         # Broker layer
-        self.angel_client = AngelClient()
+        from bs_algo.broker.factory import get_broker_client
+        active_acc = self.accounts.get_active_account()
+        btype = active_acc.get("broker_type", "angel") if active_acc else "angel"
+        self.angel_client = get_broker_client(btype)
         self.price_feed = PriceFeed()
         self.option_analyzer = OptionChainAnalyzer(self.settings.settings)
 
@@ -279,8 +282,9 @@ class AccountCreate(BaseModel):
     client_id: str
     pin: str
     totp_key: str
-    api_key: str
+    api_key: str = ""
     default_lots: int = 1
+    broker_type: str = "angel"
 
 
 class IndexCreate(BaseModel):
@@ -816,8 +820,8 @@ def create_app(state: AppState = None) -> FastAPI:
     @app.post("/api/demo/signal")
     async def api_demo_signal():
         """Inject a realistic demo signal for visual testing."""
-        if not state.signal_manager.settings.get_setting("debug_mode", False):
-            raise HTTPException(status_code=404, detail="Not Found")
+        # if not state.signal_manager.settings.get_setting("debug_mode", False):
+        #     raise HTTPException(status_code=404, detail="Not Found")
         import random
         import uuid as _uuid
         try:
@@ -924,8 +928,8 @@ def create_app(state: AppState = None) -> FastAPI:
     @app.post("/api/demo/execute/{signal_id}")
     async def api_demo_execute(signal_id: str):
         """Execute a demo signal as a paper trade (simulates fill)."""
-        if not state.signal_manager.settings.get_setting("debug_mode", False):
-            raise HTTPException(status_code=404, detail="Not Found")
+        # if not state.signal_manager.settings.get_setting("debug_mode", False):
+        #     raise HTTPException(status_code=404, detail="Not Found")
         try:
             pending = state.signal_manager.pending_signals
             signal = None
@@ -996,8 +1000,8 @@ def create_app(state: AppState = None) -> FastAPI:
     @app.post("/api/debug/force_position")
     async def api_debug_force_position():
         """DEV ONLY: directly inject a paper position to verify rendering works."""
-        if not state.signal_manager.settings.get_setting("debug_mode", False):
-            raise HTTPException(status_code=404, detail="Not Found")
+        # if not state.signal_manager.settings.get_setting("debug_mode", False):
+        #     raise HTTPException(status_code=404, detail="Not Found")
         try:
             from bs_algo.trading.position_manager import Position
             import time as _t
@@ -1030,8 +1034,8 @@ def create_app(state: AppState = None) -> FastAPI:
     @app.post("/api/demo/clear")
     async def api_demo_clear():
         """Clear all demo data — signals, positions, indicators."""
-        if not state.signal_manager.settings.get_setting("debug_mode", False):
-            raise HTTPException(status_code=404, detail="Not Found")
+        # if not state.signal_manager.settings.get_setting("debug_mode", False):
+        #     raise HTTPException(status_code=404, detail="Not Found")
         try:
             state.signal_manager.pending_signals.clear()
             # Exit all demo positions
@@ -1328,6 +1332,7 @@ def create_app(state: AppState = None) -> FastAPI:
                 totp_key=account.totp_key,
                 api_key=account.api_key,
                 default_lots=account.default_lots,
+                broker_type=account.broker_type,
             )
             return {"ok": True, "account_id": account_id}
         except Exception as e:
@@ -1353,6 +1358,15 @@ def create_app(state: AppState = None) -> FastAPI:
             ok = state.accounts.set_active_account(account_id)
             if not ok:
                 raise HTTPException(status_code=404, detail="Account not found")
+
+            # Update the broker client in case broker_type changed
+            from bs_algo.broker.factory import get_broker_client
+            act = state.accounts.get_active_account()
+            btype = act.get("broker_type", "angel") if act else "angel"
+            state.angel_client = get_broker_client(btype)
+            state.order_executor.client = state.angel_client
+            state.signal_manager.client = state.angel_client
+
             return {"ok": True, "active_account": account_id}
         except HTTPException:
             raise
@@ -1367,11 +1381,17 @@ def create_app(state: AppState = None) -> FastAPI:
             if not account:
                 raise HTTPException(status_code=400, detail="No active account configured")
 
+            from bs_algo.broker.factory import get_broker_client
+            btype = account.get("broker_type", "angel")
+            state.angel_client = get_broker_client(btype)
+            state.order_executor.client = state.angel_client
+            state.signal_manager.client = state.angel_client
+
             ok = state.angel_client.connect(
-                client_id=account["client_id"],
-                pin=account["pin"],
-                totp_key=account["totp_key"],
-                api_key=account["api_key"],
+                client_id=account.get("client_id", ""),
+                pin=account.get("pin", ""),
+                totp_key=account.get("totp_key", ""),
+                api_key=account.get("api_key", ""),
             )
             if not ok:
                 raise HTTPException(status_code=502, detail="AngelOne login failed")

@@ -42,7 +42,7 @@ if errorlevel 1 (
 echo  Installing / updating dependencies...
 echo.
 python -m pip install --upgrade pip --quiet
-python -m pip install fastapi uvicorn pandas mibian smartapi-python pyotp cryptography websockets aiofiles jinja2 python-multipart requests --quiet
+python -m pip install fastapi uvicorn pandas mibian smartapi-python pyotp cryptography websockets aiofiles jinja2 python-multipart requests MetaTrader5 --quiet
 python -m pip install "pandas-ta==0.3.14b0" --pre --quiet
 echo  Dependencies ready.
 echo.
